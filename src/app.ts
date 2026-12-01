@@ -43,6 +43,12 @@ export const FILE_SWITCH_START_MS = 1000;
 export const FILE_SETTLE_MS = 150;
 /** The rich view in Bitbucket's modal of "View entire file"; styles.css hides the modal's own diff next to it (R29). */
 export const MODAL_VIEW_CLASS = "brx-modal-view";
+/**
+ * Sent on the document when an app starts. An app that runs already stops and
+ * removes its changes: after an extension update, Safari starts the new
+ * content script on open pages, and the old one keeps running (R39, D50).
+ */
+export const HANDOVER_EVENT = "brx-handover";
 
 export type AppEnv = {
   doc: Document;
@@ -467,8 +473,14 @@ export function createApp(env: AppEnv) {
     if (entireModal.view) applyLayout(entireModal.view, split ? "split" : "unified");
   }
 
+  /** An app of a newer content script has started (R39, D50). */
+  const onHandover = () => stop();
+
   function start(): void {
     const win = env.doc.defaultView;
+    // First: an older app removes its changes before this app looks at the page.
+    env.doc.dispatchEvent(new Event(HANDOVER_EVENT));
+    env.doc.addEventListener(HANDOVER_EVENT, onHandover);
     stopped = false;
     const schedule = () => {
       if (timer !== undefined) return;
@@ -508,6 +520,7 @@ export function createApp(env: AppEnv) {
 
   function stop(): void {
     stopped = true;
+    env.doc.removeEventListener(HANDOVER_EVENT, onHandover);
     pendingSwitch?.end();
     clearTimeout(timer);
     timer = undefined;

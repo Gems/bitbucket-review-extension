@@ -9,6 +9,7 @@
 - The extension's details in Firefox show its author.
 - On the **Overview** tab, Bitbucket's own build card with old data no longer flashes next to the extension's build block.
 - The window of the Safari app shows the version, the build number, and the change log.
+- After an update of the extension, open PR pages keep working. Before, a page with a build block could stop responding to clicks, links, and reloads.
 
 ## 2026-11-30
 

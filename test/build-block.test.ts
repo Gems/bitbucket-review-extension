@@ -520,6 +520,57 @@ describe("build refresh in the app (B1–B4, B10)", () => {
     app.stop();
   });
 
+  /** Counts the callbacks of an observer of the page; at `limit`, stops the apps, so an endless loop of DOM changes ends. */
+  function watchdog(apps: { stop(): void }[], limit = 200) {
+    let calls = 0;
+    const observer = new MutationObserver(() => {
+      if (++calls === limit) for (const app of apps) app.stop();
+    });
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true });
+    return { calls: () => calls, disconnect: () => observer.disconnect() };
+  }
+
+  it("stops the app that runs already, so one block shows (R39, D50)", async () => {
+    const { app: older } = start();
+    await vi.advanceTimersByTimeAsync(TICK_DELAY_MS);
+    const { app: newer } = start();
+    const guard = watchdog([older, newer]);
+    try {
+      await vi.advanceTimersByTimeAsync(TICK_DELAY_MS * 3);
+      expect(guard.calls()).toBeLessThan(20);
+      const list = document.querySelector('[data-testid="pr-cards-list"]') as Element;
+      expect(list.querySelectorAll(`[${BLOCK_ATTR}]`)).toHaveLength(1);
+      expect(list.firstElementChild).toBe(block());
+      expect(block()?.nextElementSibling).toBe(native());
+    } finally {
+      guard.disconnect();
+      older.stop();
+      newer.stop();
+    }
+  });
+
+  it("does not move the blocks in turn without end next to a content script that does not stop (B16, BD22)", async () => {
+    const { app: older } = start();
+    await vi.advanceTimersByTimeAsync(TICK_DELAY_MS);
+    // An older content script without the handover of D50 does not get the event.
+    const dispatch = vi.spyOn(document, "dispatchEvent").mockReturnValue(true);
+    const { app: newer } = start();
+    dispatch.mockRestore();
+    const guard = watchdog([older, newer]);
+    try {
+      await vi.advanceTimersByTimeAsync(TICK_DELAY_MS * 3);
+      expect(guard.calls()).toBeLessThan(20);
+      const list = document.querySelector('[data-testid="pr-cards-list"]') as Element;
+      const children = Array.from(list.children);
+      expect(children.slice(0, 2).every((c) => c.hasAttribute(BLOCK_ATTR))).toBe(true);
+      expect(children[2]).toBe(document.querySelector(`[${HIDDEN_ATTR}]:not([${BLOCK_ATTR}])`));
+    } finally {
+      guard.disconnect();
+      older.stop();
+      newer.stop();
+    }
+  });
+
   it("hides a card that Bitbucket renders again before the next frame, not at the next tick (BD21)", async () => {
     const { app } = start();
     try {

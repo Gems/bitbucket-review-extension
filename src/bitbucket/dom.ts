@@ -173,11 +173,10 @@ export function cardsList(doc: Document): Element | null {
  * card again, also two (build-status-refresh BD21). The card has only an
  * English label, which R10 forbids to match (BD13).
  */
-export function buildCards(list: Element, urls: ReadonlySet<string>, exclude: Element | null = null): Element[] {
+export function buildCards(list: Element, urls: ReadonlySet<string>): Element[] {
   if (urls.size === 0) return [];
   return Array.from(list.children).filter(
     (child) =>
-      child !== exclude &&
       child.tagName === "SECTION" &&
       Array.from(child.querySelectorAll<HTMLAnchorElement>("a[href]")).some((link) => urls.has(link.href) || urls.has(link.getAttribute("href") ?? "")),
   );

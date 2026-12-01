@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createApp, CONTEXT_RETRY_MS, FILE_SWITCH_START_MS } from "../src/app";
+import { createApp, CONTEXT_RETRY_MS, FILE_SWITCH_START_MS, TICK_DELAY_MS } from "../src/app";
 import { addShortcutHelp, findCard, isSideBySide } from "../src/bitbucket/dom";
 import { SHORTCUT_HELP } from "../src/ui/navigate";
 import { DIFFSTAT_URL, fakeFetcher, json, MERGE_BASE_URL, PR_URL, prBody, text } from "./fakes";
@@ -297,6 +297,24 @@ describe("app", () => {
       expect(app.controllers.get("docs/later.md")?.mode).toBe("rich");
       await vi.waitFor(() => expect(document.querySelector(".brx-view .brx-block-added")?.textContent).toContain("A new page."));
       expect(document.querySelectorAll(".brx-view")).toHaveLength(1);
+    });
+
+    it("stops the app that runs already and keeps one switch per card (R39, D50)", async () => {
+      const { api } = fakeFetcher(routes());
+      const older = createApp({ doc: document, location: PR_PAGE, api });
+      const newer = createApp({ doc: document, location: PR_PAGE, api });
+      try {
+        older.start();
+        await vi.waitFor(() => expect(document.querySelector(".brx-switch")).not.toBeNull());
+        newer.start();
+        expect(document.querySelector(".brx-switch")).toBeNull();
+        await vi.waitFor(() => expect(document.querySelector(".brx-switch")).not.toBeNull());
+        await new Promise((resolve) => setTimeout(resolve, TICK_DELAY_MS * 2));
+        expect(document.querySelectorAll(".brx-switch")).toHaveLength(1);
+      } finally {
+        older.stop();
+        newer.stop();
+      }
     });
 
     it("runs a tick after only the anchor id changes", async () => {

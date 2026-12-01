@@ -167,6 +167,13 @@ function drawIcon(doc: Document, box: HTMLElement, state: DisplayState, shape: I
   svg.replaceChildren(...paths);
 }
 
+/** The next sibling that is not a block of the extension (B16, BD22). */
+function nextNotBlock(element: Element): Element | null {
+  let next = element.nextElementSibling;
+  while (next?.hasAttribute(BLOCK_ATTR)) next = next.nextElementSibling;
+  return next;
+}
+
 /** A copy of Bitbucket's card without rows, and a copy of its first row (BD1). */
 type Template = { card: Element; row: Element };
 
@@ -427,11 +434,15 @@ export function createBuildBlock(doc: Document, options: BuildBlockOptions = {})
    * first. Changes the page only when the block or the attribute is not in
    * place, so a call after a DOM change does not change the DOM again. False
    * without the list.
+   *
+   * A block of another content script is not a card, and the block is in place
+   * also when such blocks are between it and the card. Two content scripts then
+   * do not move their blocks in turn without end (B16, BD22).
    */
   function place(urls: ReadonlySet<string>): boolean {
     const list = cardsList(doc);
     if (!list) return false;
-    const found = buildCards(list, urls, element);
+    const found = buildCards(list, urls).filter((c) => !c.hasAttribute(BLOCK_ATTR));
     const cards = found.length > 0 ? found : hidden.filter((c) => c.parentElement === list);
     for (const old of hidden) if (!cards.includes(old)) old.removeAttribute(HIDDEN_ATTR);
     hidden = cards;
@@ -447,7 +458,7 @@ export function createBuildBlock(doc: Document, options: BuildBlockOptions = {})
       }
       learn(card);
       for (const c of cards) if (!c.hasAttribute(HIDDEN_ATTR)) c.setAttribute(HIDDEN_ATTR, "");
-      if (element.parentElement !== list || element.nextElementSibling !== card) list.insertBefore(element, card);
+      if (element.parentElement !== list || nextNotBlock(element) !== card) list.insertBefore(element, card);
     } else if (element.parentElement !== list) {
       list.prepend(element);
     }
