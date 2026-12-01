@@ -1,0 +1,52 @@
+Markdown Review for Bitbucket - Source-Available License
+
+Copyright (c) 2026 Eduard Gomoliako. All rights reserved.
+
+"The software" means the source code in this repository and each build
+made from it.
+
+Permissions
+
+You may:
+
+1. Read the source code of the software.
+2. Build the software from its unmodified source code for your own use,
+   and make the copies that this build needs.
+3. Install and use an unmodified build of the software for any purpose,
+   including at work. The build must come from permission 2 or from the
+   author.
+
+Restrictions
+
+You may not:
+
+1. Change the software, or make a work that is based on the software or
+   that contains a part of it.
+2. Copy, publish, distribute, sublicense, sell, or rent the software or a
+   part of it, as source code or as a build, except as the permissions
+   above allow.
+3. Present the software or a part of it as your own work.
+4. Remove or change this license or a copyright notice.
+
+Third-party libraries
+
+Each build contains third-party libraries. Each library keeps its own
+license. The file THIRD_PARTY_LICENSES.txt in each build lists them.
+
+Termination
+
+If you break a term of this license, all your permissions end at once.
+
+Other permissions
+
+To get a permission that this license does not give, ask the author.
+
+No warranty
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHOR OR COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

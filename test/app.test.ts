@@ -1,0 +1,861 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createApp, CONTEXT_RETRY_MS, FILE_SWITCH_START_MS } from "../src/app";
+import { addShortcutHelp, findCard, isSideBySide } from "../src/bitbucket/dom";
+import { SHORTCUT_HELP } from "../src/ui/navigate";
+import { DIFFSTAT_URL, fakeFetcher, json, MERGE_BASE_URL, PR_URL, prBody, text } from "./fakes";
+import PAGE from "./fixtures/bitbucket-pr.html?raw";
+// Vitest turns CSS imports into empty modules, so the styles are read from the file.
+const STYLES = readFileSync(join(process.cwd(), "src/ui/styles.css"), "utf8");
+
+function setupPage() {
+  document.body.replaceChildren();
+  document.body.insertAdjacentHTML("beforeend", PAGE);
+}
+
+function routes() {
+  return {
+    [PR_URL]: json(prBody()),
+    [DIFFSTAT_URL]: json({
+      values: [
+        { status: "modified", old: { path: "docs/guide.md" }, new: { path: "docs/guide.md" } },
+        { status: "modified", old: { path: "src/app.ts" }, new: { path: "src/app.ts" } },
+        { status: "added", old: null, new: { path: "docs/later.md" } },
+      ],
+    }),
+    [MERGE_BASE_URL]: json({ hash: "base1" }),
+    "/!api/2.0/repositories/ws/repo/src/base1/docs/guide.md": text("The service runs in two regions.\n"),
+    "/!api/2.0/repositories/ws/repo/src/src1/docs/guide.md": text("The service runs in three regions.\n"),
+    "/!api/2.0/repositories/ws/repo/src/src1/docs/later.md": text("A new page.\n"),
+  };
+}
+
+const PR_PAGE = { pathname: "/ws/repo/pull-requests/7/diff" };
+
+describe("dom", () => {
+  beforeEach(setupPage);
+
+  it("finds the card, header, and body of a loaded file", () => {
+    const card = findCard("docs/guide.md", document);
+    expect(card?.root.getAttribute("data-qa")).toBe("branch-diff-file");
+    expect(card?.header.getAttribute("data-qa")).toBe("bk-file__header");
+    expect(card?.body.getAttribute("data-qa")).toBe("bk-file__content");
+  });
+
+  describe("side-by-side state of Bitbucket's diff (R30)", () => {
+    const body = () => findCard("docs/guide.md", document)?.body as HTMLElement;
+    const grid = () => body().querySelector('[role="grid"]') as HTMLElement;
+
+    it("is off for the unified diff", () => {
+      expect(isSideBySide(body())).toBe(false);
+    });
+
+    it("is on when the diff grid has the class side-by-side", () => {
+      grid().classList.add("side-by-side");
+      expect(isSideBySide(body())).toBe(true);
+    });
+
+    it("is on when a row has two code line cells", () => {
+      const cell = grid().querySelector('[data-qa="code-line"]') as HTMLElement;
+      cell.after(cell.cloneNode(true));
+      expect(isSideBySide(body())).toBe(true);
+    });
+
+    it("is off without a diff grid", () => {
+      grid().remove();
+      expect(isSideBySide(body())).toBe(false);
+    });
+  });
+
+  it("returns null without a warning while the card is a placeholder", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    expect(findCard("docs/later.md", document)).toBeNull();
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+});
+
+describe("shortcut dialog (R24)", () => {
+  // Anonymized structure of Bitbucket's keyboard shortcut dialog, observed on 2026-11-25.
+  function dialog() {
+    const section = document.createElement("section");
+    section.setAttribute("role", "dialog");
+    section.setAttribute("data-testid", "modal-dialog");
+    const body = document.createElement("div");
+    body.setAttribute("data-testid", "modal-dialog--body");
+    const group = document.createElement("div");
+    group.className = "group";
+    const h5 = document.createElement("h5");
+    h5.className = "title";
+    h5.textContent = "Group";
+    const dl = document.createElement("dl");
+    const row = document.createElement("div");
+    row.className = "row";
+    const dt = document.createElement("dt");
+    dt.textContent = "Action";
+    const dd = document.createElement("dd");
+    const keys = document.createElement("div");
+    keys.className = "keys";
+    const kbd = document.createElement("kbd");
+    kbd.className = "key";
+    kbd.textContent = "Shift";
+    const plus = document.createElement("span");
+    plus.className = "plus";
+    plus.textContent = "+";
+    const kbd2 = kbd.cloneNode(true) as HTMLElement;
+    kbd2.textContent = "a";
+    keys.append(kbd, plus, kbd2);
+    dd.append(keys);
+    row.append(dt, dd);
+    dl.append(row);
+    group.append(h5, dl);
+    body.append(group);
+    section.append(body);
+    document.body.append(section);
+    return { section, body };
+  }
+
+  it("adds one section with the keys in Bitbucket's style (R24)", () => {
+    const { section, body } = dialog();
+    expect(addShortcutHelp(section, SHORTCUT_HELP.title, SHORTCUT_HELP.rows)).toBe(true);
+    expect(addShortcutHelp(section, SHORTCUT_HELP.title, SHORTCUT_HELP.rows)).toBe(false);
+    const added = body.lastElementChild as HTMLElement;
+    expect(added.className).toBe("group");
+    // The keys work in every diff (R32), so the section is not named after rich diffs.
+    expect(added.querySelector("h5")?.textContent).toBe("Change navigation");
+    expect(Array.from(added.querySelectorAll("dt"), (e) => e.textContent)).toEqual(["Next change", "Previous change"]);
+    expect(Array.from(added.querySelectorAll("dd"), (e) => e.textContent)).toEqual(["e", "Shift+e"]);
+    expect(added.querySelector("kbd")?.className).toBe("key");
+    expect(added.querySelector("dd span")?.className).toBe("plus");
+  });
+
+  it("finds the dialog from a node added inside it", () => {
+    const { body } = dialog();
+    expect(addShortcutHelp(body.querySelector("dt") as Node, "T", [{ action: "A", keys: ["e"] }])).toBe(true);
+  });
+
+  it("leaves other dialogs alone", () => {
+    const { section, body } = dialog();
+    body.querySelector("dl")?.remove();
+    expect(addShortcutHelp(section, "T", [{ action: "A", keys: ["e"] }])).toBe(false);
+  });
+});
+
+describe("app", () => {
+  beforeEach(setupPage);
+
+  it("adds one switch per loaded Markdown card after many ticks (invariant I5)", async () => {
+    const { api } = fakeFetcher(routes());
+    const app = createApp({ doc: document, location: PR_PAGE, api });
+    await app.tick();
+    await app.tick();
+    await app.tick();
+    expect(document.querySelectorAll(".brx-switch")).toHaveLength(1);
+    expect(document.querySelector('[data-qa="bk-file__actions"] > .brx-switch:first-child')).not.toBeNull();
+  });
+
+  it("attaches when a lazy-loaded card replaces its placeholder", async () => {
+    const { api } = fakeFetcher(routes());
+    const app = createApp({ doc: document, location: PR_PAGE, api });
+    await app.tick();
+    const placeholder = document.querySelector('[data-testid="pr-diff-placeholder-wrapper"]');
+    const card = document.querySelector('article[data-qa="branch-diff-file"]')?.cloneNode(true) as HTMLElement;
+    card.querySelector(".brx-switch")?.remove();
+    placeholder?.parentElement?.replaceWith(card);
+    await app.tick();
+    expect(document.querySelectorAll(".brx-switch")).toHaveLength(2);
+  });
+
+  it("changes nothing but the switch in Diff mode (invariant I1)", async () => {
+    const before = document.body.cloneNode(true) as HTMLElement;
+    const { api } = fakeFetcher(routes());
+    const app = createApp({ doc: document, location: PR_PAGE, api });
+    await app.tick();
+    const after = document.body.cloneNode(true) as HTMLElement;
+    after.querySelector(".brx-switch")?.remove();
+    expect(after.isEqualNode(before)).toBe(true);
+  });
+
+  it("renders the old side at the merge base (invariant I4)", async () => {
+    const { api, calls } = fakeFetcher(routes());
+    const app = createApp({ doc: document, location: PR_PAGE, api });
+    await app.tick();
+    document.querySelector<HTMLButtonElement>('.brx-switch-button[data-mode="rich"]')?.click();
+    await vi.waitFor(() => expect(document.querySelector(".brx-block-modified")).not.toBeNull());
+    expect(calls.map((c) => c.url)).toContain("/!api/2.0/repositories/ws/repo/src/base1/docs/guide.md");
+    expect(document.querySelector(".brx-block-modified del")?.textContent).toBe("two");
+    expect(document.querySelector(".brx-block-modified ins")?.textContent).toBe("three");
+    expect(document.querySelector('[data-qa="bk-file__content"]')?.classList.contains("brx-diff-hidden")).toBe(true);
+  });
+
+  it("keeps file-level comments and the file comment form visible in Rich diff mode (R27)", async () => {
+    const style = document.createElement("style");
+    style.textContent = STYLES;
+    document.head.append(style);
+    const body = document.querySelector('[data-qa="bk-file__content"]') as HTMLElement;
+    const form = document.createElement("div");
+    form.innerHTML = '<div contenteditable="true">What do you want to say?</div>';
+    body.prepend(form);
+    try {
+      const { api } = fakeFetcher(routes());
+      const app = createApp({ doc: document, location: PR_PAGE, api });
+      await app.tick();
+      document.querySelector<HTMLButtonElement>('.brx-switch-button[data-mode="rich"]')?.click();
+      await vi.waitFor(() => expect(document.querySelector(".brx-block-modified")).not.toBeNull());
+      const display = (el: Element | null) => (el ? getComputedStyle(el).display : null);
+      expect(display(body.querySelector(':scope > [role="grid"]'))).toBe("none");
+      expect(display(body)).not.toBe("none");
+      expect(display(form)).not.toBe("none");
+      expect(body.nextElementSibling?.classList.contains("brx-view")).toBe(true);
+    } finally {
+      style.remove();
+    }
+  });
+
+  describe("side-by-side layout (R30)", () => {
+    const grid = () => document.querySelector('[data-qa="bk-file__content"] > [role="grid"]') as HTMLElement;
+
+    async function rich() {
+      const { api } = fakeFetcher(routes());
+      const app = createApp({ doc: document, location: PR_PAGE, api });
+      await app.tick();
+      document.querySelector<HTMLButtonElement>('.brx-switch-button[data-mode="rich"]')?.click();
+      await vi.waitFor(() => expect(document.querySelector(".brx-view .brx-doc")).not.toBeNull());
+      return app;
+    }
+
+    it("follows Bitbucket's side-by-side diff of the file and back", async () => {
+      const app = await rich();
+      expect(document.querySelector(".brx-sbs")).toBeNull();
+      grid().classList.add("side-by-side");
+      await app.tick();
+      expect(document.querySelector(".brx-view .brx-sbs .brx-sbs-old del")?.textContent).toBe("two");
+      expect(document.querySelector(".brx-view .brx-sbs .brx-sbs-new ins")?.textContent).toBe("three");
+      grid().classList.remove("side-by-side");
+      await app.tick();
+      expect(document.querySelector(".brx-sbs")).toBeNull();
+      expect(document.querySelector(".brx-view .brx-block-modified del")?.textContent).toBe("two");
+    });
+
+    it("starts side by side when Bitbucket already shows the file side by side", async () => {
+      grid().classList.add("side-by-side");
+      await rich();
+      await vi.waitFor(() => expect(document.querySelector(".brx-view .brx-sbs")).not.toBeNull());
+    });
+
+    it("changes nothing but the switch in Diff mode (invariant I1)", async () => {
+      grid().classList.add("side-by-side");
+      const before = document.body.cloneNode(true) as HTMLElement;
+      const { api } = fakeFetcher(routes());
+      const app = createApp({ doc: document, location: PR_PAGE, api });
+      await app.tick();
+      await app.tick();
+      const after = document.body.cloneNode(true) as HTMLElement;
+      after.querySelector(".brx-switch")?.remove();
+      expect(after.isEqualNode(before)).toBe(true);
+    });
+  });
+
+  // Bitbucket's mode "Load files: Individually" keeps the card elements and changes the anchor id.
+  describe("when Bitbucket reuses a card for another file", () => {
+    const body = () => document.querySelector('[data-qa="bk-file__content"]');
+    const anchor = () => document.getElementById("chg-docs/guide.md") as HTMLElement;
+
+    async function richGuide() {
+      const { api } = fakeFetcher(routes());
+      const app = createApp({ doc: document, location: PR_PAGE, api });
+      await app.tick();
+      document.querySelector<HTMLButtonElement>('.brx-switch-button[data-mode="rich"]')?.click();
+      await vi.waitFor(() => expect(document.querySelector(".brx-block-modified")).not.toBeNull());
+      return app;
+    }
+
+    it("removes the switch and the view and shows the diff of a non-Markdown file", async () => {
+      const app = await richGuide();
+      const a = anchor();
+      document.getElementById("chg-src/app.ts")?.parentElement?.remove();
+      a.id = "chg-src/app.ts";
+      await app.tick();
+      expect(document.querySelector(".brx-switch, .brx-view")).toBeNull();
+      expect(body()?.matches(".brx-body-hidden, .brx-diff-hidden")).toBe(false);
+      expect(app.controllers.size).toBe(0);
+
+      a.id = "chg-docs/guide.md";
+      await app.tick();
+      expect(document.querySelectorAll(".brx-switch")).toHaveLength(1);
+    });
+
+    it("attaches a new controller in the selected mode for another Markdown file (R21)", async () => {
+      const app = await richGuide();
+      const a = anchor();
+      document.getElementById("chg-docs/later.md")?.parentElement?.remove();
+      a.id = "chg-docs/later.md";
+      await app.tick();
+      expect(document.querySelectorAll(".brx-switch")).toHaveLength(1);
+      expect([...app.controllers.keys()]).toEqual(["docs/later.md"]);
+      expect(app.controllers.get("docs/later.md")?.mode).toBe("rich");
+      await vi.waitFor(() => expect(document.querySelector(".brx-view .brx-block-added")?.textContent).toContain("A new page."));
+      expect(document.querySelectorAll(".brx-view")).toHaveLength(1);
+    });
+
+    it("runs a tick after only the anchor id changes", async () => {
+      const { api } = fakeFetcher(routes());
+      const app = createApp({ doc: document, location: PR_PAGE, api });
+      app.start();
+      await vi.waitFor(() => expect(document.querySelector(".brx-switch")).not.toBeNull());
+      anchor().id = "chg-other.txt";
+      await vi.waitFor(() => expect(document.querySelector(".brx-switch")).toBeNull());
+      app.stop();
+    });
+  });
+
+  describe("selected mode (R21)", () => {
+    /** Replaces the placeholder of docs/later.md with a loaded card. */
+    function loadLaterCard() {
+      const placeholder = document.querySelector('[data-testid="pr-diff-placeholder-wrapper"]');
+      const card = document.querySelector('article[data-qa="branch-diff-file"]')?.cloneNode(true) as HTMLElement;
+      card.querySelectorAll(".brx-switch, .brx-view").forEach((e) => e.remove());
+      card.querySelector('[data-qa="bk-file__content"]')?.classList.remove("brx-body-hidden", "brx-diff-hidden");
+      placeholder?.parentElement?.replaceWith(card);
+    }
+    const pressed = () => Array.from(document.querySelectorAll('.brx-switch-button[aria-pressed="true"]'), (b) => b.getAttribute("data-mode"));
+    const click = (n: number, mode: string) =>
+      document.querySelectorAll<HTMLButtonElement>(`.brx-switch-button[data-mode="${mode}"]`)[n]?.click();
+
+    it("applies a mode selected in one card to all Markdown cards", async () => {
+      const { api } = fakeFetcher(routes());
+      const app = createApp({ doc: document, location: PR_PAGE, api });
+      await app.tick();
+      loadLaterCard();
+      await app.tick();
+      click(1, "rich");
+      await vi.waitFor(() => expect(document.querySelectorAll(".brx-view .brx-doc")).toHaveLength(2));
+      expect(pressed()).toEqual(["rich", "rich"]);
+      click(0, "diff");
+      expect(pressed()).toEqual(["diff", "diff"]);
+      expect(document.querySelector(".brx-view, .brx-body-hidden, .brx-diff-hidden")).toBeNull();
+    });
+
+    it("starts a card that loads later in the selected mode", async () => {
+      const { api } = fakeFetcher(routes());
+      const app = createApp({ doc: document, location: PR_PAGE, api });
+      await app.tick();
+      click(0, "rich");
+      loadLaterCard();
+      await app.tick();
+      expect(pressed()).toEqual(["rich", "rich"]);
+      await vi.waitFor(() => expect(document.querySelectorAll(".brx-view .brx-doc")).toHaveLength(2));
+    });
+
+    it("keeps the selected mode in another PR of the same tab", async () => {
+      const { api } = fakeFetcher(routes());
+      const location = { pathname: PR_PAGE.pathname };
+      const app = createApp({ doc: document, location, api });
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      await app.tick();
+      click(0, "rich");
+      location.pathname = "/ws/repo/pull-requests/8/diff";
+      await app.tick();
+      expect(app.controllers.size).toBe(0);
+      location.pathname = PR_PAGE.pathname;
+      await app.tick();
+      expect(app.controllers.get("docs/guide.md")?.mode).toBe("rich");
+      warn.mockRestore();
+    });
+  });
+
+  it("takes the e key while a diff is on the PR page, rich or Bitbucket's (R24, R32)", async () => {
+    const { api } = fakeFetcher(routes());
+    const app = createApp({ doc: document, location: PR_PAGE, api });
+    app.start();
+    await vi.waitFor(() => expect(document.querySelector(".brx-switch")).not.toBeNull());
+    const press = (target: EventTarget = document.body) => {
+      const event = new KeyboardEvent("keydown", { key: "e", code: "KeyE", bubbles: true, cancelable: true });
+      target.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    // Diff mode: Bitbucket's diff is on the page.
+    expect(press()).toBe(true);
+    document.querySelector<HTMLButtonElement>('.brx-switch-button[data-mode="rich"]')?.click();
+    await vi.waitFor(() => expect(document.querySelector(".brx-doc")).not.toBeNull());
+    expect(press()).toBe(true);
+    const input = document.createElement("input");
+    document.body.append(input);
+    expect(press(input)).toBe(false);
+    app.stop();
+    expect(press()).toBe(false);
+  });
+
+  describe("going on to the next or previous file (R33)", () => {
+    /** Gives the diff of src/app.ts rows with layout boxes: "-" removed, "+" added, " " unchanged. */
+    function showAppTs(lines: string) {
+      const grid = document.getElementById("chg-src/app.ts")?.parentElement?.querySelector('[data-qa="bk-file__content"] > [role="grid"]') as HTMLElement;
+      grid.innerHTML = `<div role="rowgroup">${Array.from(lines, (ch, i) => {
+        const type = ch === "-" ? "type-del" : ch === "+" ? "type-add" : "type-normal";
+        return `<div role="row" data-key="code-line" tabindex="-1"><div data-qa="code-line-permalink" id="Lsrc/app.tsF${i + 1}"></div><div data-qa="code-line" class="line-wrapper ${type}">${ch}${i}</div></div>`;
+      }).join("")}</div>`;
+      grid.querySelectorAll<HTMLElement>('[role="row"]').forEach((row, i) => {
+        row.getClientRects = () => [new DOMRect(0, 100 + i * 20, 10, 20)] as unknown as DOMRectList;
+        row.getBoundingClientRect = () => new DOMRect(0, 100 + i * 20, 10, 20);
+      });
+      window.location.hash = "#chg-src/app.ts";
+    }
+
+    let keys: string[];
+    const record = (event: KeyboardEvent) => keys.push(event.key);
+    const press = (shiftKey = false) =>
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { key: shiftKey ? "E" : "e", code: "KeyE", shiftKey, bubbles: true, cancelable: true }));
+    const marked = () => Array.from(document.querySelectorAll("[data-brx-current]"), (row) => row.textContent);
+
+    async function startApp() {
+      const { api } = fakeFetcher(routes());
+      const app = createApp({ doc: document, location: PR_PAGE, api });
+      app.start();
+      await vi.waitFor(() => expect(document.querySelector(".brx-switch")).not.toBeNull());
+      return app;
+    }
+
+    beforeEach(() => {
+      keys = [];
+      document.addEventListener("keypress", record);
+      Element.prototype.scrollIntoView = vi.fn();
+    });
+
+    afterEach(() => {
+      document.removeEventListener("keypress", record);
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+      history.replaceState(null, "", window.location.pathname);
+    });
+
+    it("sends j after the last change and goes to the first change of the next file", async () => {
+      const app = await startApp();
+      try {
+        // jsdom has no layout, so the rows of docs/guide.md have no box: there is no next change.
+        press();
+        press();
+        expect(keys).toEqual(["j"]);
+        showAppTs(" -+ - ");
+        await vi.waitFor(() => expect(marked()).toEqual(["-1", "+2"]));
+        expect(document.activeElement?.textContent).toBe("-1");
+      } finally {
+        app.stop();
+      }
+    });
+
+    it("sends k before the first change and goes to the last change of the previous file", async () => {
+      const app = await startApp();
+      try {
+        press(true);
+        expect(keys).toEqual(["k"]);
+        showAppTs(" -+ - ");
+        await vi.waitFor(() => expect(marked()).toEqual(["-4"]));
+      } finally {
+        app.stop();
+      }
+    });
+
+    it("waits until the diff shows the lines of the new file", async () => {
+      const app = await startApp();
+      try {
+        press();
+        // Bitbucket reuses the card: the hash names the new file before its lines arrive.
+        window.location.hash = "#chg-src/app.ts";
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(marked()).toEqual([]);
+        showAppTs("-");
+        await vi.waitFor(() => expect(marked()).toEqual(["-0"]));
+      } finally {
+        app.stop();
+      }
+    });
+
+    it("waits for the rich view of a Markdown file in Rich diff mode", async () => {
+      const { api } = fakeFetcher(routes());
+      const app = createApp({ doc: document, location: PR_PAGE, api, initialMode: "rich" });
+      app.start();
+      const proto = Element.prototype as unknown as Record<string, unknown>;
+      const original = { rects: proto["getClientRects"], box: proto["getBoundingClientRect"] };
+      try {
+        await vi.waitFor(() => expect(document.querySelector(".brx-doc")).not.toBeNull());
+        // jsdom has no layout: the change of docs/guide.md has no box, so e sends j.
+        press();
+        expect(keys).toEqual(["j"]);
+        // Only the rich view of docs/later.md gets layout boxes; Rich diff mode hides Bitbucket's rows.
+        proto["getClientRects"] = function (this: Element) {
+          return this.closest("#later-card .brx-view") ? [new DOMRect(0, 100, 10, 20)] : [];
+        };
+        proto["getBoundingClientRect"] = function () {
+          return new DOMRect(0, 100, 10, 20);
+        };
+        const placeholder = document.querySelector('[data-testid="pr-diff-placeholder-wrapper"]');
+        const card = document.querySelector('article[data-qa="branch-diff-file"]')?.cloneNode(true) as HTMLElement;
+        card.querySelectorAll(".brx-switch, .brx-view").forEach((e) => e.remove());
+        card.querySelector('[data-qa="bk-file__content"]')?.classList.remove("brx-body-hidden", "brx-diff-hidden");
+        card.id = "later-card";
+        placeholder?.parentElement?.replaceWith(card);
+        window.location.hash = "#chg-docs/later.md";
+        await vi.waitFor(() => expect(document.querySelector("#later-card .brx-current")?.textContent).toContain("A new page."), { timeout: 3000 });
+      } finally {
+        proto["getClientRects"] = original.rects;
+        proto["getBoundingClientRect"] = original.box;
+        app.stop();
+      }
+    });
+
+    it("goes back with Shift+E while j waits for a next file that does not exist", async () => {
+      const app = await startApp();
+      // Two changes in docs/guide.md, with layout boxes.
+      const grid = document.querySelector('[data-qa="bk-file__content"] > [role="grid"]') as HTMLElement;
+      grid.innerHTML = `<div role="rowgroup">${Array.from(" -+ - ", (ch, i) => {
+        const type = ch === "-" ? "type-del" : ch === "+" ? "type-add" : "type-normal";
+        return `<div role="row" data-key="code-line" tabindex="-1"><div data-qa="code-line" class="line-wrapper ${type}">${ch}${i}</div></div>`;
+      }).join("")}</div>`;
+      grid.querySelectorAll<HTMLElement>('[role="row"]').forEach((row, i) => {
+        row.getClientRects = () => [new DOMRect(0, 100 + i * 20, 10, 20)] as unknown as DOMRectList;
+        row.getBoundingClientRect = () => new DOMRect(0, 100 + i * 20, 10, 20);
+      });
+      try {
+        press();
+        press();
+        expect(marked()).toEqual(["-4"]);
+        // No change after the last one: j, and Bitbucket has no next file.
+        press();
+        expect(keys).toEqual(["j"]);
+        press(true);
+        expect(marked()).toEqual(["-1", "+2"]);
+        expect(keys).toEqual(["j"]);
+      } finally {
+        app.stop();
+      }
+    });
+
+    it("ends the wait when Bitbucket names no new file", async () => {
+      const app = await startApp();
+      vi.useFakeTimers();
+      try {
+        press();
+        press();
+        expect(keys).toEqual(["j"]);
+        await vi.advanceTimersByTimeAsync(FILE_SWITCH_START_MS + 50);
+        press();
+        expect(keys).toEqual(["j", "j"]);
+      } finally {
+        vi.useRealTimers();
+        app.stop();
+      }
+    });
+
+    it("does not go to another file while a modal is open", async () => {
+      const app = await startApp();
+      const modal = document.createElement("section");
+      modal.setAttribute("data-testid", "modal-dialog");
+      document.body.append(modal);
+      try {
+        press();
+        expect(keys).toEqual([]);
+      } finally {
+        modal.remove();
+        app.stop();
+      }
+    });
+  });
+
+  it("leaves the e key to Bitbucket on a PR page without a diff", async () => {
+    document.querySelectorAll('[role="grid"]').forEach((g) => g.remove());
+    const { api } = fakeFetcher(routes());
+    const app = createApp({ doc: document, location: PR_PAGE, api });
+    app.start();
+    try {
+      const event = new KeyboardEvent("keydown", { key: "e", code: "KeyE", bubbles: true, cancelable: true });
+      document.body.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(false);
+    } finally {
+      app.stop();
+    }
+  });
+
+  describe("Bitbucket's shortcuts on a non-Latin layout (R37, D48)", () => {
+    let pressed: { key: string; code: string; shiftKey: boolean }[];
+    const record = (event: KeyboardEvent) => pressed.push({ key: event.key, code: event.code, shiftKey: event.shiftKey });
+    /** Sends a keydown and returns true when the app canceled it. */
+    const keyDown = (init: KeyboardEventInit, target: EventTarget = document.body) => {
+      const event = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init });
+      target.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+
+    beforeEach(() => {
+      pressed = [];
+      document.addEventListener("keypress", record);
+    });
+
+    afterEach(() => document.removeEventListener("keypress", record));
+
+    it("sends the shortcut of the physical key and cancels the keydown, also on a page that is not a PR page", () => {
+      const { api } = fakeFetcher(routes());
+      const app = createApp({ doc: document, location: { pathname: "/ws/repo/src/main/" }, api });
+      app.start();
+      try {
+        expect(keyDown({ key: "о", code: "KeyJ" })).toBe(true);
+        expect(keyDown({ key: "Ф", code: "KeyA", shiftKey: true })).toBe(true);
+        expect(keyDown({ key: "ъ", code: "BracketRight" })).toBe(true);
+        expect(pressed).toEqual([
+          { key: "j", code: "KeyJ", shiftKey: false },
+          { key: "A", code: "KeyA", shiftKey: true },
+          { key: "]", code: "BracketRight", shiftKey: false },
+        ]);
+      } finally {
+        app.stop();
+      }
+      expect(keyDown({ key: "о", code: "KeyJ" })).toBe(false);
+      expect(pressed).toHaveLength(3);
+    });
+
+    it("leaves Latin keys and text fields alone", () => {
+      const { api } = fakeFetcher(routes());
+      const app = createApp({ doc: document, location: PR_PAGE, api });
+      app.start();
+      const input = document.createElement("input");
+      document.body.append(input);
+      try {
+        expect(keyDown({ key: "j", code: "KeyJ" })).toBe(false);
+        expect(keyDown({ key: "о", code: "KeyJ" }, input)).toBe(false);
+        expect(pressed).toEqual([]);
+      } finally {
+        app.stop();
+      }
+    });
+
+    it("keeps the physical E key for the navigation on a PR page with a diff (R24)", async () => {
+      const { api } = fakeFetcher(routes());
+      const app = createApp({ doc: document, location: PR_PAGE, api });
+      app.start();
+      try {
+        await vi.waitFor(() => expect(document.querySelector(".brx-switch")).not.toBeNull());
+        expect(keyDown({ key: "у", code: "KeyE" })).toBe(true);
+        expect(pressed.map((p) => p.key)).not.toContain("e");
+      } finally {
+        app.stop();
+      }
+    });
+  });
+
+  it("runs no scheduled tick after stop()", async () => {
+    vi.useFakeTimers();
+    try {
+      const { api } = fakeFetcher(routes());
+      const app = createApp({ doc: document, location: PR_PAGE, api });
+      app.start();
+      // The first tick is still loading the PR data, and a DOM change schedules another tick.
+      document.body.append(document.createElement("div"));
+      await Promise.resolve();
+      app.stop();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(document.querySelector(".brx-switch")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  describe("View entire file (R29)", () => {
+    /** Lets the mutation observer run. */
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+    /** Bitbucket's modal of "View entire file", with the structure checked on 2026-11-26. */
+    function bitbucketModal(): HTMLElement {
+      const portal = document.createElement("div");
+      portal.innerHTML = `<section role="dialog" data-testid="modal-dialog" aria-modal="true">
+        <div data-testid="modal-dialog--header"><h1 data-testid="modal-dialog--title"><span><h2 data-qa="bk-filepath">guide.md</h2></span></h1>
+          <button data-testid="view-entire-file-dropdown-menu--trigger">More</button></div>
+        <div data-testid="modal-dialog--scrollable"><div data-testid="modal-dialog--body"><div><div><div>
+          <div role="grid" class="bitkit-diff-wrapper-diff"><div role="row" data-key="code-line"><div data-qa="code-line" class="type-normal">P0.</div></div></div>
+        </div></div></div></div></div>
+        <div data-testid="modal-dialog--footer"><button>Close</button></div></section>`;
+      return portal;
+    }
+
+    async function setup() {
+      const paragraphs = (changed: boolean) => `${Array.from({ length: 10 }, (_, i) => (changed && i === 5 ? `P${i} changed.` : `P${i}.`)).join("\n\n")}\n`;
+      const { api } = fakeFetcher({
+        ...routes(),
+        "/!api/2.0/repositories/ws/repo/src/base1/docs/guide.md": text(paragraphs(false)),
+        "/!api/2.0/repositories/ws/repo/src/src1/docs/guide.md": text(paragraphs(true)),
+      });
+      const app = createApp({ doc: document, location: PR_PAGE, api });
+      app.start();
+      await vi.waitFor(() => expect(document.querySelector(".brx-switch")).not.toBeNull());
+      // Bitbucket's menu is in a portal; the "…" button names it with aria-controls.
+      const trigger = document.querySelector('[data-qa="bk-file__menu"] button') as HTMLButtonElement;
+      trigger.setAttribute("aria-controls", "menu-guide");
+      const menu = document.createElement("div");
+      menu.id = "menu-guide";
+      menu.innerHTML = '<div role="menu"><button role="menuitem" data-qa="pr-diff-file-view-entire-file">View entire file</button></div>';
+      document.body.append(menu);
+      const item = menu.querySelector("button") as HTMLButtonElement;
+      // Bitbucket opens its modal after the click, in a portal at the end of the page.
+      const opened: HTMLElement[] = [];
+      const bitbucket = (event: Event) => {
+        if (!(event.target as Element).closest('[data-qa="pr-diff-file-view-entire-file"]')) return;
+        const portal = bitbucketModal();
+        opened.push(portal);
+        setTimeout(() => document.body.append(portal), 0);
+      };
+      document.addEventListener("click", bitbucket);
+      const style = document.createElement("style");
+      style.textContent = STYLES;
+      document.head.append(style);
+      const modalBody = () => opened.at(-1)?.querySelector('[data-testid="modal-dialog--body"]') as HTMLElement;
+      const cleanup = () => {
+        document.removeEventListener("click", bitbucket);
+        style.remove();
+        app.stop();
+      };
+      return { app, item, opened, modalBody, cleanup };
+    }
+
+    it("keeps Bitbucket's diff in the modal in Diff mode", async () => {
+      const { item, opened, modalBody, cleanup } = await setup();
+      try {
+        item.click();
+        await vi.waitFor(() => expect(opened.at(-1)?.isConnected).toBe(true));
+        await settle();
+        expect(modalBody().querySelector(".brx-view")).toBeNull();
+        expect(getComputedStyle(modalBody().querySelector('[role="grid"]') as Element).display).not.toBe("none");
+      } finally {
+        cleanup();
+      }
+    });
+
+    it("shows the rich view of the entire file in Bitbucket's modal in Rich diff mode", async () => {
+      const { item, opened, modalBody, cleanup } = await setup();
+      try {
+        document.querySelector<HTMLButtonElement>('.brx-switch-button[data-mode="rich"]')?.click();
+        await vi.waitFor(() => expect(document.querySelector(".brx-doc")).not.toBeNull());
+        item.click();
+        await vi.waitFor(() => expect(modalBody()?.querySelector(":scope > .brx-modal-view .brx-doc")).not.toBeNull());
+        const view = modalBody().querySelector(".brx-modal-view") as HTMLElement;
+        expect(view.querySelectorAll(".brx-gap, .brx-collapsed")).toHaveLength(0);
+        expect(view.querySelector(".brx-block-modified ins")?.textContent).toBe("changed");
+        expect(getComputedStyle(view.querySelector(".brx-entire-button") as Element).display).toBe("none");
+        // Bitbucket's diff in the modal is hidden; the card keeps its view with the changes and their context.
+        expect(getComputedStyle(modalBody().firstElementChild as Element).display).toBe("none");
+        expect(getComputedStyle(view).display).not.toBe("none");
+        expect(document.querySelectorAll('[data-qa="bk-file__content"] + .brx-view .brx-gap')).toHaveLength(2);
+
+        // The modal's menu toggles the side-by-side diff; Bitbucket renders its rows again.
+        const grid = modalBody().querySelector('[role="grid"]') as HTMLElement;
+        grid.classList.add("side-by-side");
+        grid.append(document.createElement("div"));
+        await vi.waitFor(() => expect(view.querySelector(".brx-sbs")).not.toBeNull());
+        expect(view.querySelectorAll(".brx-gap, .brx-collapsed")).toHaveLength(0);
+
+        // Bitbucket renders the modal body again without the view.
+        view.remove();
+        await vi.waitFor(() => expect(view.parentElement).toBe(modalBody()));
+
+        // After the modal has closed, another modal keeps Bitbucket's diff.
+        opened.at(-1)?.remove();
+        await settle();
+        const other = bitbucketModal();
+        document.body.append(other);
+        await settle();
+        expect(other.querySelector(".brx-view")).toBeNull();
+      } finally {
+        cleanup();
+      }
+    });
+
+    it("fills the modal when the card's view loads after the modal has opened", async () => {
+      const { item, modalBody, opened, cleanup } = await setup();
+      try {
+        document.querySelector<HTMLButtonElement>('.brx-switch-button[data-mode="rich"]')?.click();
+        // The item is selected before the view has loaded.
+        item.click();
+        await vi.waitFor(() => expect(opened.at(-1)?.isConnected).toBe(true));
+        await vi.waitFor(() => expect(modalBody().querySelector(".brx-modal-view .brx-doc")).not.toBeNull());
+      } finally {
+        cleanup();
+      }
+    });
+  });
+
+  describe("saved mode (R21)", () => {
+    it("starts cards in the mode saved before the page loaded", async () => {
+      const { api } = fakeFetcher(routes());
+      const app = createApp({ doc: document, location: PR_PAGE, api, initialMode: "rich" });
+      await app.tick();
+      expect(app.controllers.get("docs/guide.md")?.mode).toBe("rich");
+      await vi.waitFor(() => expect(document.querySelector(".brx-view .brx-doc")).not.toBeNull());
+    });
+
+    it("saves each selected mode", async () => {
+      const { api } = fakeFetcher(routes());
+      const saved: string[] = [];
+      const app = createApp({ doc: document, location: PR_PAGE, api, saveMode: (m) => saved.push(m) });
+      await app.tick();
+      document.querySelector<HTMLButtonElement>('.brx-switch-button[data-mode="rich"]')?.click();
+      document.querySelector<HTMLButtonElement>('.brx-switch-button[data-mode="diff"]')?.click();
+      expect(saved).toEqual(["rich", "diff"]);
+    });
+  });
+
+  describe("file switch with one file at a time (R25)", () => {
+    function oneFilePage() {
+      // "Load files: Individually": one file wrapper on the page.
+      for (const id of ["chg-src/app.ts", "chg-docs/later.md"]) document.getElementById(id)?.parentElement?.remove();
+      const anchor = document.getElementById("chg-docs/guide.md") as HTMLElement;
+      anchor.scrollIntoView = vi.fn();
+      return anchor;
+    }
+
+    it("scrolls to the top of the new file when the shown file changes", async () => {
+      const anchor = oneFilePage();
+      const { api } = fakeFetcher(routes());
+      const app = createApp({ doc: document, location: PR_PAGE, api });
+      await app.tick();
+      expect(anchor.scrollIntoView).not.toHaveBeenCalled();
+      anchor.id = "chg-src/app.ts";
+      await app.tick();
+      expect(anchor.scrollIntoView).toHaveBeenCalledWith({ block: "start" });
+      await app.tick();
+      expect(anchor.scrollIntoView).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not scroll when all files are on the page", async () => {
+      const anchor = document.getElementById("chg-docs/guide.md") as HTMLElement;
+      anchor.scrollIntoView = vi.fn();
+      const { api } = fakeFetcher(routes());
+      const app = createApp({ doc: document, location: PR_PAGE, api });
+      await app.tick();
+      anchor.id = "chg-other.md";
+      await app.tick();
+      expect(anchor.scrollIntoView).not.toHaveBeenCalled();
+    });
+  });
+
+  it("removes switches when the page is no longer a PR page", async () => {
+    const { api } = fakeFetcher(routes());
+    const location = { pathname: PR_PAGE.pathname };
+    const app = createApp({ doc: document, location, api });
+    await app.tick();
+    location.pathname = "/ws/repo/src/main";
+    await app.tick();
+    expect(document.querySelector(".brx-switch")).toBeNull();
+  });
+
+  it("waits before it tries to load failed PR data again", async () => {
+    let now = 0;
+    const { api, calls } = fakeFetcher({});
+    const app = createApp({ doc: document, location: PR_PAGE, api, now: () => now });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    await app.tick();
+    await app.tick();
+    expect(calls).toHaveLength(1);
+    now = CONTEXT_RETRY_MS + 1;
+    await app.tick();
+    expect(calls).toHaveLength(2);
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+  });
+});

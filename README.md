@@ -1,0 +1,53 @@
+<h1 align="center">Markdown Review for Bitbucket</h1>
+
+<p align="center">
+  <img src="icons/icon-256.png" alt="" width="96" height="96">
+</p>
+
+A browser extension for Chrome, Firefox, and Safari. On Bitbucket Cloud pull-request pages, it adds two icon buttons to the header of each changed Markdown file, next to **Viewed**: **Diff** shows Bitbucket's diff, and **Rich diff** shows the rendered file with the changes marked. In a changed paragraph, only the changed words are highlighted. The selected mode applies to all Markdown files and stays after a page reload.
+
+In **Rich diff**, the top row shows the number of changed, added, and removed blocks. The buttons **↓** and **↑**, or the keys `e` and `Shift+E`, go to the next and the previous change. Bitbucket's keyboard shortcut dialog lists these keys.
+
+On a non-Latin keyboard layout, Bitbucket's own single-key shortcuts, such as `j`, `k`, and `Shift+A`, work with the same physical keys as on the US layout.
+
+With Bitbucket's setting **Load files → Individually**, the page scrolls to the top of each file you open.
+
+On the **Overview** tab, the build block stays current: Bitbucket's own block shows the state from the page load only. The extension checks the build statuses around the expected end of each Bitbucket Pipelines run, from the durations of earlier runs of the same pipeline, and then less often. Checks run only while the browser tab is visible and the Overview tab shows. The times in the block count up live (every 5 seconds, then by the minute, and so on), and a row whose build still runs has a small blue ring: it fills up from one check to the next, its tooltip tells when the last check ran and when the next one comes, and a click on it checks at once.
+
+- Requests go only to `https://bitbucket.org`, with your existing session. Images from other hosts load only after a click.
+- Stores the selected mode and the durations of successful pipeline runs in the extension's own storage. No telemetry, no background script.
+- Changes: [CHANGELOG.md](CHANGELOG.md).
+
+Status: the page selectors and API calls were checked on a public Bitbucket PR. A check with the extension loaded in Chrome and Firefox on a private PR is still open.
+
+## Preview without Bitbucket
+
+`npm run dev` builds the extension and serves a page with Bitbucket's card structure and sample Markdown at `http://localhost:5179/ws/repo/pull-requests/1/diff` (add `?theme=dark` for the dark theme).
+
+## Build
+
+Requirements: Node.js 26, `zip` (for `npm run package` only), and Xcode (for `npm run safari:app` only).
+
+```bash
+npm ci
+npm run check     # type check, lint, tests, build, Firefox package lint
+npm run build     # writes dist/chrome, dist/firefox, and dist/safari
+npm run package   # also writes zip files in dist/
+npm run safari:app  # builds and installs the Safari app (macOS), prints its build number
+```
+
+## Load the extension
+
+- Chrome: open `chrome://extensions`, turn on **Developer mode**, select **Load unpacked**, and select the folder `dist/chrome`.
+- Firefox: open `about:debugging#/runtime/this-firefox`, select **Load Temporary Add-on…**, and select the file `dist/firefox/manifest.json`.
+- Safari 18.4 or later, temporary extension: in **Settings > Advanced**, turn on **Show features for web developers**. In **Settings > Developer**, turn on **Allow unsigned extensions**, select **Add Temporary Extension…**, and select the folder `dist/safari`. Safari removes a temporary extension when you quit Safari, or after 24 hours.
+- Safari, installed app: run `npm run safari:app`. The script wraps `dist/safari` in an unsigned macOS app, installs it as `~/Applications/Markdown Review for Bitbucket.app`, and opens it. In Safari, turn on **Allow unsigned extensions** as for the temporary extension. Then turn on the extension in **Settings > Extensions**. Safari turns off **Allow unsigned extensions** each time it quits, so turn it on again after each start. To remove the extension, delete the app. Each run gives the app a larger build number: the UTC time of the build as `YYMMDDHHmm`.
+- Safari, toolbar button: a click on the extension's button shows the version, the build number, and the change log. So you can see which build runs.
+- Safari, app window: the window of the installed app shows the same version line and change log. The app opens it after each install and each time you open the app.
+- Safari, both ways: allow the extension on `bitbucket.org`: in **Settings > Extensions**, select it, and select **Edit Websites…**.
+
+## License
+
+Source available, all rights reserved: see [LICENSE](LICENSE). You may read the code, build it, and use the unmodified extension, also at work. You may not change, copy, or distribute it, or present it as your own work.
+
+The build writes the licenses of the bundled libraries to `THIRD_PARTY_LICENSES.txt` in each folder `dist/<browser>`, so each zip file also has it. The repository does not have this file.

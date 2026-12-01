@@ -1,0 +1,53 @@
+# Change log
+
+## 2026-12-01
+
+- The extension's button in the Safari toolbar shows the version, the build number, and this change log. Each new Safari app has a larger build number.
+- On the **Overview** tab, the build block stays current. The extension checks the build statuses around the expected end of each pipeline run. The times count up live, and a ring next to a running build fills up until the next check. A click on the ring checks at once.
+- The section of the extension in Bitbucket's keyboard shortcut dialog is now "Change navigation".
+- On a non-Latin keyboard layout, Bitbucket's own shortcuts, such as `j`, `k`, and `Shift+A`, work with the same keys as on the English layout.
+- The extension's details in Firefox show its author.
+- On the **Overview** tab, Bitbucket's own build card with old data no longer flashes next to the extension's build block.
+- The window of the Safari app shows the version, the build number, and the change log.
+
+## 2026-11-30
+
+- The sticky PR header fades between its full and its compact form. The compact form shows the PR title.
+
+## 2026-11-27
+
+- The sticky PR header becomes compact as one box, one step at a time.
+- On a file switch, the sticky header and the file tree stay in place. Only the diff changes.
+- In Safari, no gray frame shows around the panel of the PR tabs.
+- When a list becomes loose (blank lines between its items), the rich diff marks only the changed words of an item.
+
+## 2026-11-26
+
+- The PR header stays at the top of the page while you scroll, in place of Bitbucket's compact header. It collapses and expands in a short animation.
+- A PR page does not bounce at its top and bottom. In Safari, the sticky parts keep up with a fast scroll.
+- `e` and `Shift+E` also go through the changes in Bitbucket's own diff, for all file types.
+- After the last change of a file, `e` goes on to the next file. Before the first change, `Shift+E` goes back to the previous file.
+- `e` and `Shift+E` move the focus to the change and highlight it with a tint and a bar.
+- The rich diff shows side by side when Bitbucket shows the file side by side.
+- Unchanged blocks collapse into bars, as in Bitbucket's diff. File comments stay visible in **Rich diff** mode.
+- **View entire file** shows the whole rendered file in **Rich diff** mode.
+- Each changed block has a colored bar at its right edge.
+- A rewritten paragraph or table row pairs with its old version by the phrases that it keeps, so more edits show as changed words.
+- The Safari app runs on macOS 13 and later, on Apple silicon and Intel.
+
+## 2026-11-25
+
+- **Diff** and **Rich diff** are two icon buttons in the file header, next to **Viewed**.
+- The rich diff shows the number of changes. The buttons **↓** and **↑**, or the keys `e` and `Shift+E`, go to the next and the previous change.
+- The selected mode stays after a page reload.
+- With Bitbucket's setting **Load files → Individually**, the page scrolls to the top of each file that you open.
+- YAML front matter shows as a YAML code block.
+- The extension has an icon: the Bitbucket mark with a Markdown badge.
+- Safari: `npm run safari:app` builds and installs the extension as a macOS app.
+
+## 2026-11-24
+
+- First version. Each changed Markdown file gets a switch between **Diff** and **Rich diff**. **Rich diff** shows the rendered file, and in a changed paragraph it marks only the changed words.
+- The selected mode applies to all Markdown files of the page.
+- Table rows are aligned, also when a table or a list gets more rows.
+- Unchanged relative links and images are not marked as changed.

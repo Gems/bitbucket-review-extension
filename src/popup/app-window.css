@@ -1,0 +1,77 @@
+/* Window of the Safari app: the version line under the icon and the change log under the button
+   (docs/safari-build-changelog/spec.md, C11-C13). scripts/safari-app.mjs appends this file to the
+   Style.css that safari-web-extension-packager generates, so these rules override the template. */
+:root {
+  --subtle: #626f86;
+  --border: #dcdfe4;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --subtle: #8c9bab;
+    --border: #38414a;
+  }
+}
+
+/* The template centers its content in a 425 x 325 window. Here the content starts at the top, and
+   the change log takes the rest of the height. */
+body {
+  box-sizing: border-box;
+  justify-content: flex-start;
+  gap: 12px;
+  margin: 0 24px;
+  padding-top: 24px;
+}
+
+body > * {
+  flex-shrink: 0;
+}
+
+.build {
+  margin: -4px 0 0;
+  color: var(--subtle);
+  font-variant-numeric: tabular-nums;
+}
+
+.changelog {
+  flex: 1 1 auto;
+  align-self: stretch;
+  min-height: 0;
+  overflow-y: auto;
+  margin-top: 4px;
+  padding-bottom: 16px;
+  border-top: 1px solid var(--border);
+  text-align: left;
+}
+
+.changelog h2 {
+  margin: 12px 0 4px;
+  font-size: 1em;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--subtle);
+}
+
+.changelog h3 {
+  margin: 12px 0 2px;
+  font-size: 1em;
+  font-weight: 600;
+}
+
+.changelog p {
+  margin: 0;
+}
+
+.changelog ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.changelog li + li {
+  margin-top: 4px;
+}
+
+.changelog code {
+  font: 0.92em ui-monospace, SFMono-Regular, Menlo, monospace;
+}

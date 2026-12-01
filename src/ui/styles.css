@@ -1,0 +1,1193 @@
+/* All classes use the prefix brx-. Colors are custom properties with light
+   and dark values (spec R15). */
+
+:root {
+  --brx-fg: #172b4d;
+  --brx-fg-muted: #5e6c84;
+  --brx-bg: #ffffff;
+  --brx-bg-subtle: #f4f5f7;
+  --brx-border: #dfe1e6;
+  --brx-accent: #0c66e4;
+  --brx-ins-bg: #ccf5d6;
+  --brx-ins-fg: #0b5323;
+  --brx-del-bg: #ffd5d2;
+  --brx-del-fg: #8f1d10;
+  --brx-added-bar: #22a06b;
+  --brx-removed-bar: #e2483d;
+  --brx-modified-bar: #cf9f02;
+  --brx-note-bg: #fff7d6;
+  --brx-error-fg: #ae2e24;
+}
+
+html[data-color-mode="dark"] {
+  --brx-fg: #dee4ea;
+  --brx-fg-muted: #9fadbc;
+  --brx-bg: #1d2125;
+  --brx-bg-subtle: #22272b;
+  --brx-border: #38414a;
+  --brx-accent: #579dff;
+  --brx-ins-bg: #164b35;
+  --brx-ins-fg: #baf3db;
+  --brx-del-bg: #5d1f1a;
+  --brx-del-fg: #ffd5d2;
+  --brx-added-bar: #2abb7f;
+  --brx-removed-bar: #f87168;
+  --brx-modified-bar: #f5cd47;
+  --brx-note-bg: #533f04;
+  --brx-error-fg: #fd9891;
+}
+
+@media (prefers-color-scheme: dark) {
+  html:not([data-color-mode]) {
+    --brx-fg: #dee4ea;
+    --brx-fg-muted: #9fadbc;
+    --brx-bg: #1d2125;
+    --brx-bg-subtle: #22272b;
+    --brx-border: #38414a;
+    --brx-accent: #579dff;
+    --brx-ins-bg: #164b35;
+    --brx-ins-fg: #baf3db;
+    --brx-del-bg: #5d1f1a;
+    --brx-del-fg: #ffd5d2;
+    --brx-added-bar: #2abb7f;
+    --brx-removed-bar: #f87168;
+    --brx-modified-bar: #f5cd47;
+    --brx-note-bg: #533f04;
+    --brx-error-fg: #fd9891;
+  }
+}
+
+.brx-body-hidden {
+  display: none !important;
+}
+
+/* Rich diff hides only Bitbucket's diff lines. File-level comments and the
+   file comment form stay visible above the rich diff (spec R27). */
+.brx-diff-hidden > [role="grid"] {
+  display: none !important;
+}
+
+/* Sticky PR header (spec R34, D38). Bitbucket's header row, tabs, and filter
+   bar stick with position: sticky; Bitbucket's fixed compact copy of them is
+   hidden. The full header shows the whole header block; the compact header
+   (html[data-brx-compact], D42) shows only its last row. File headers and the
+   file tree stick below the filter bar. The offsets of both states come from
+   ui/sticky-header.ts. */
+html[data-brx-sticky] #sticky-header-content {
+  display: none !important;
+}
+
+[data-brx-sticky="block"],
+[data-brx-sticky="tabs"],
+[data-brx-sticky="filters"] {
+  position: sticky !important;
+  background: var(--ds-surface, var(--brx-bg));
+}
+
+/* Above the sticky file headers (z-index 180). Each part is above the next
+   one, so that its popups cover the next part. */
+[data-brx-sticky="block"] {
+  top: var(--brx-full-block-top) !important;
+  z-index: 203;
+}
+
+[data-brx-sticky="tabs"] {
+  top: var(--brx-full-tabs-top) !important;
+  z-index: 202;
+}
+
+[data-brx-sticky="filters"] {
+  top: var(--brx-full-filters-top) !important;
+  z-index: 201;
+}
+
+/* The compact form of the header block: it moves up by the part above its
+   last row, so only that row shows. A transform keeps this form at every
+   scroll position and does not change the layout of the page. */
+html[data-brx-compact] [data-brx-sticky="block"] {
+  transform: translateY(calc(var(--brx-compact-block-top) - var(--brx-full-block-top)));
+}
+
+html[data-brx-compact] [data-brx-sticky="tabs"] {
+  top: var(--brx-compact-tabs-top) !important;
+}
+
+html[data-brx-compact] [data-brx-sticky="filters"] {
+  top: var(--brx-compact-filters-top) !important;
+}
+
+/* Above the last row, the compact form shows the PR title in a smaller line,
+   as Bitbucket's compact copy does: 14 px, semibold, 6 px above the
+   branches (D47). The line covers the part of the header block above the
+   branches, so the large title does not show through. ui/sticky-header.ts
+   copies the title to the attribute data-brx-title and gives the line its
+   place; TITLE_HEIGHT there is the height of the line. One line: a long
+   title ends with an ellipsis, so the compact form keeps its height. The
+   line does not let clicks through to the large title below it. */
+html[data-brx-sticky] [data-brx-sticky="block"][data-brx-title]::after {
+  content: attr(data-brx-title);
+  position: absolute;
+  top: var(--brx-title-top);
+  left: var(--brx-title-left);
+  right: var(--brx-title-right);
+  box-sizing: border-box;
+  height: 34px;
+  padding: 8px 0 6px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: var(--ds-font-weight-semibold, 600);
+  color: var(--ds-text, #292a2e);
+  background: var(--ds-surface, var(--brx-bg));
+  visibility: hidden;
+}
+
+html[data-brx-compact] [data-brx-sticky="block"][data-brx-title]::after {
+  visibility: visible;
+}
+
+/* While ui/sticky-header.ts measures the parts, they are at their places in
+   the page, not at their sticky offsets (D42). */
+html[data-brx-measure] [data-brx-sticky] {
+  position: static !important;
+}
+
+/* The header is one box (D42). Above the tabs and above the filter bar, a
+   strip in the color of the header fills any space up to the part above:
+   the space between the tabs and the filter bar, a gap of a pixel or less
+   between the cut header block and the tabs while the header becomes
+   compact, and the space between the compact form and the tabs while the
+   header becomes full. The parts above cover the rest of it. */
+[data-brx-sticky="tabs"]::before,
+[data-brx-sticky="filters"]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: var(--brx-fill);
+  background: var(--ds-surface, var(--brx-bg));
+  pointer-events: none;
+}
+
+/* Bitbucket's file headers and file tree stick at its variable
+   --pr-compact-header-bottom, which Bitbucket sets on an element only while
+   its compact header shows. The extension sets their offsets itself. The
+   tree's own max-height also subtracts the top bar once more. The variable
+   stays at the compact bottom for any other user of it. */
+html[data-brx-sticky],
+html[data-brx-sticky] [style*="--pr-compact-header-bottom"] {
+  --pr-compact-header-bottom: var(--brx-compact-bottom) !important;
+}
+
+html[data-brx-sticky] [data-qa="bk-file__header"] {
+  top: var(--brx-full-bottom) !important;
+}
+
+html[data-brx-compact] [data-qa="bk-file__header"] {
+  top: var(--brx-compact-bottom) !important;
+}
+
+html[data-brx-sticky] [data-brx-sticky="filters"] + * > section {
+  top: var(--brx-full-bottom) !important;
+  max-height: calc(100vh - var(--brx-full-bottom)) !important;
+}
+
+html[data-brx-compact] [data-brx-sticky="filters"] + * > section {
+  top: var(--brx-compact-bottom) !important;
+  max-height: calc(100vh - var(--brx-compact-bottom)) !important;
+}
+
+/* The scroll anchor of a file is 110 px above its card (position: absolute),
+   less than the sticky parts. Moved to their height, a scroll to the anchor
+   puts the file header just below them, and its first lines stay in view. */
+html[data-brx-sticky] [id^="chg-"] {
+  top: calc(-1 * var(--brx-full-bottom)) !important;
+}
+
+html[data-brx-compact] [id^="chg-"] {
+  top: calc(-1 * var(--brx-compact-bottom)) !important;
+}
+
+/* In its compact copy of the header, Bitbucket shows the menus of the filter
+   bar (All changes, Comments, Sort by) as subtle links: no border, the subtle
+   text color, and an underline on hover. The compact header does the same
+   (D43). Only these buttons open a menu (aria-haspopup); the file arrows and
+   the settings button stay as they are. The buttons keep their height: a
+   button without a border and a background shows no height, and a change of
+   it would show as a box that shrinks while its border fades. */
+html[data-brx-compact] [data-brx-sticky="filters"] button[aria-haspopup] {
+  background: transparent;
+  color: var(--ds-text-subtle, #505258);
+}
+
+html[data-brx-compact] [data-brx-sticky="filters"] button[aria-haspopup]::after {
+  border-color: transparent;
+}
+
+html[data-brx-compact] [data-brx-sticky="filters"] button[aria-haspopup]:hover,
+html[data-brx-compact] [data-brx-sticky="filters"] button[aria-haspopup]:active {
+  background: transparent;
+  text-decoration: underline;
+}
+
+html[data-brx-compact] [data-brx-sticky="filters"] button[aria-haspopup]:active {
+  color: var(--ds-text, #292a2e);
+}
+
+/* The header changes its state as one box, one change after the other (D42).
+   First the bottom of the header moves in a short animation: the tabs, the
+   filter bar, and the file headers and the file tree below them. The header
+   block keeps its old form, and its content fades out. Then the header
+   block shows its new form, and its content fades in. The compact form
+   moves the header block up, so only its last row shows. The form changes
+   while the content does not show, so nothing jumps. Each element moves by
+   its sticky offset, so the switch does not change the layout of the page. */
+html[data-brx-sticky] [data-brx-sticky="tabs"],
+html[data-brx-sticky] [data-brx-sticky="filters"],
+html[data-brx-sticky] [data-qa="bk-file__header"],
+html[data-brx-sticky] [data-brx-sticky="filters"] + * > section {
+  transition:
+    top 120ms ease-out,
+    max-height 120ms ease-out;
+}
+
+html[data-brx-sticky] [data-brx-sticky="block"] {
+  transition: transform 0s linear 120ms;
+}
+
+/* The title line of the compact form (D47) shows and goes with the form. */
+html[data-brx-sticky] [data-brx-sticky="block"]::after {
+  transition: visibility 0s linear 120ms;
+}
+
+/* Only while the header becomes compact (html[data-brx-switch]), the
+   visible part of the header block ends where the tabs are. At rest, the
+   block is not cut, so that its menus can open over the tabs. While the
+   header becomes full, the compact form ends above the tabs, and the strip
+   above the tabs fills the space between them. A cut by time would fall
+   behind the tabs when they move with a fast scroll. */
+html[data-brx-switch][data-brx-compact] [data-brx-sticky="block"] {
+  animation: brx-block-collapse 120ms ease-out;
+}
+
+@keyframes brx-block-collapse {
+  from {
+    clip-path: inset(0 0 0 0);
+  }
+  to {
+    clip-path: inset(0 0 calc(var(--brx-full-block-top) - var(--brx-compact-block-top)) 0);
+  }
+}
+
+/* The content of the header block and its title line are not visible at
+   120 ms, when its form changes. The header block keeps its background, so
+   the page below it does not show. The two names have the same frames: a
+   switch back changes the name, so the animation starts again also when
+   ui/sticky-header.ts ends a switch and starts the next one in the same
+   task. */
+html[data-brx-switch][data-brx-compact] [data-brx-sticky="block"] > *,
+html[data-brx-switch][data-brx-compact] [data-brx-sticky="block"]::after {
+  animation: brx-block-fade-compact 200ms;
+}
+
+html[data-brx-switch]:not([data-brx-compact]) [data-brx-sticky="block"] > *,
+html[data-brx-switch]:not([data-brx-compact]) [data-brx-sticky="block"]::after {
+  animation: brx-block-fade-full 200ms;
+}
+
+@keyframes brx-block-fade-compact {
+  0% {
+    opacity: 1;
+    animation-timing-function: ease-out;
+  }
+  60% {
+    opacity: 0;
+    animation-timing-function: ease-out;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes brx-block-fade-full {
+  0% {
+    opacity: 1;
+    animation-timing-function: ease-out;
+  }
+  60% {
+    opacity: 0;
+    animation-timing-function: ease-out;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+/* The menus of the filter bar change their look in the same time (D43). */
+html[data-brx-sticky] [data-brx-sticky="filters"] button[aria-haspopup],
+html[data-brx-sticky] [data-brx-sticky="filters"] button[aria-haspopup]::after {
+  transition:
+    color 120ms ease-out,
+    border-color 120ms ease-out,
+    background-color 150ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-brx-sticky] [data-brx-sticky="block"],
+  html[data-brx-sticky] [data-brx-sticky="block"]::after,
+  html[data-brx-sticky] [data-brx-sticky="tabs"],
+  html[data-brx-sticky] [data-brx-sticky="filters"],
+  html[data-brx-sticky] [data-qa="bk-file__header"],
+  html[data-brx-sticky] [data-brx-sticky="filters"] + * > section,
+  html[data-brx-sticky] [data-brx-sticky="filters"] button[aria-haspopup],
+  html[data-brx-sticky] [data-brx-sticky="filters"] button[aria-haspopup]::after {
+    transition: none;
+  }
+
+  html[data-brx-sticky][data-brx-switch] [data-brx-sticky="block"],
+  html[data-brx-sticky][data-brx-switch] [data-brx-sticky="block"] > *,
+  html[data-brx-sticky][data-brx-switch] [data-brx-sticky="block"]::after {
+    animation: none;
+  }
+}
+
+/* No elastic bounce at the top and the bottom of a PR page (R35, D40). With
+   momentum scrolling on macOS, the page bounces at its ends, and the sticky
+   parts shake. Only the vertical axis: in Chrome, the horizontal one also
+   ends the two-finger swipe back and forward. */
+html[data-brx-sticky],
+html[data-brx-sticky] body {
+  overscroll-behavior-y: none;
+}
+
+/* The window scrolls instead of Bitbucket's scroll container (R36, D41). In
+   Safari, sticky elements inside that container lag behind fast scrolling:
+   the content moves at once, and the sticky parts, the file headers, and the
+   file tree catch up a moment later. Sticky elements in the scrolled window
+   move with it. The container starts below Bitbucket's top bar, which is
+   sticky in the window, and keeps its stacking context with z-index 0. */
+[data-brx-scroller]:not(html) {
+  overflow: visible !important;
+  height: auto !important;
+  position: relative !important;
+  top: auto !important;
+  z-index: 0 !important;
+}
+
+/* From the compact header until the page is back at its top (D39), the file
+   tree and the diffs fill at least the view below the compact parts. A
+   switch to a shorter file then cannot scroll the page back to the full
+   header. */
+html[data-brx-reserve] [data-brx-sticky="filters"] + * {
+  min-height: var(--brx-sticky-view);
+}
+
+/* No focus ring around the panel of the PR tabs (D45). The panel has
+   tabindex="-1": a click on an empty place in it gives it the focus, and
+   after a key press the browser draws its ring. Below the sticky header, only
+   its two sides show, as bars along the whole page; in Safari they have the
+   gray system color. The Tab key never goes to the panel. */
+[data-brx-sticky="tabs"] ~ [role="tabpanel"] {
+  outline: none;
+}
+
+/* Diff / Rich diff switch in Bitbucket's file header (D22). Colors use
+   Bitbucket's design tokens, so the switch follows its light and dark themes;
+   the --brx-* values are fallbacks for pages without these tokens. */
+.brx-switch {
+  display: inline-flex;
+  flex: none;
+  align-self: center;
+  margin: 0 4px 0 8px;
+  border: 1px solid var(--ds-border, var(--brx-border));
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.brx-switch-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ds-icon-subtle, var(--brx-fg-muted));
+  cursor: pointer;
+}
+
+.brx-switch-button + .brx-switch-button {
+  border-left: 1px solid var(--ds-border, var(--brx-border));
+}
+
+.brx-switch-button:hover {
+  background: var(--ds-background-neutral-subtle-hovered, var(--brx-bg-subtle));
+}
+
+.brx-switch-button[aria-pressed="true"] {
+  background: var(--ds-background-selected, var(--brx-bg-subtle));
+  color: var(--ds-icon-selected, var(--brx-accent));
+}
+
+.brx-switch-button:focus-visible {
+  outline: 2px solid var(--ds-border-focused, var(--brx-accent));
+  outline-offset: -2px;
+}
+
+.brx-switch-button svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* R8: rendered content cannot draw outside the view. */
+.brx-view {
+  contain: layout paint;
+  overflow: auto;
+  padding: 12px 16px;
+  background: var(--brx-bg);
+  color: var(--brx-fg);
+  font: 14px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+.brx-loading,
+.brx-error {
+  padding: 8px 0;
+  color: var(--brx-fg-muted);
+}
+
+.brx-error {
+  color: var(--brx-error-fg);
+}
+
+.brx-banners {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+/* Change counts, with the colors of the block side bars (spec R22). */
+.brx-summary {
+  display: flex;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--brx-fg);
+}
+
+.brx-count::before {
+  content: "";
+  display: inline-block;
+  width: 3px;
+  height: 0.9em;
+  margin-right: 5px;
+  vertical-align: -0.1em;
+  border-radius: 1px;
+}
+
+.brx-count-modified::before {
+  background: var(--brx-modified-bar);
+}
+
+.brx-count-added::before {
+  background: var(--brx-added-bar);
+}
+
+.brx-count-removed::before {
+  background: var(--brx-removed-bar);
+}
+
+.brx-count-zero {
+  color: var(--brx-fg-muted);
+}
+
+.brx-count-zero::before {
+  opacity: 0.4;
+}
+
+/* Next and previous change (spec R23). */
+.brx-nav {
+  display: inline-flex;
+  margin-left: auto;
+  border: 1px solid var(--ds-border, var(--brx-border));
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.brx-nav-button {
+  width: 28px;
+  height: 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ds-icon-subtle, var(--brx-fg-muted));
+  font: 14px/1 system-ui, -apple-system, "Segoe UI", sans-serif;
+  cursor: pointer;
+}
+
+.brx-nav-button + .brx-nav-button {
+  border-left: 1px solid var(--ds-border, var(--brx-border));
+}
+
+.brx-nav-button:hover:not(:disabled) {
+  background: var(--ds-background-neutral-subtle-hovered, var(--brx-bg-subtle));
+}
+
+.brx-nav-button:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.brx-nav-button:focus-visible {
+  outline: 2px solid var(--ds-border-focused, var(--brx-accent));
+  outline-offset: -2px;
+}
+
+/* "Entire file" toggle (spec R29), before the navigation buttons. */
+.brx-entire-button {
+  height: 26px;
+  margin: 0 0 0 auto;
+  padding: 0 10px;
+  border: 1px solid var(--ds-border, var(--brx-border));
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ds-text-subtle, var(--brx-fg-muted));
+  font: 12px/1 system-ui, -apple-system, "Segoe UI", sans-serif;
+  cursor: pointer;
+}
+
+.brx-entire-button:hover {
+  background: var(--ds-background-neutral-subtle-hovered, var(--brx-bg-subtle));
+}
+
+.brx-entire-button[aria-pressed="true"] {
+  background: var(--ds-background-selected, var(--brx-bg-subtle));
+  color: var(--ds-text-selected, var(--brx-accent));
+}
+
+.brx-entire-button:focus-visible {
+  outline: 2px solid var(--ds-border-focused, var(--brx-accent));
+  outline-offset: -2px;
+}
+
+.brx-entire-button + .brx-nav {
+  margin-left: 0;
+}
+
+/* Bitbucket's modal of "View entire file" in Rich diff mode (R29): the rich
+   view replaces the modal's own diff, and it always shows the entire file. */
+[data-testid="modal-dialog--body"]:has(> .brx-modal-view) > :not(.brx-modal-view) {
+  display: none !important;
+}
+
+/* The modal body has its own side padding and the overlay surface color. */
+.brx-modal-view {
+  padding: 12px 0;
+  background: var(--ds-surface-overlay, var(--brx-bg));
+}
+
+.brx-modal-view .brx-entire-button {
+  display: none;
+}
+
+.brx-modal-view .brx-entire-button + .brx-nav {
+  margin-left: auto;
+}
+
+/* Collapsed unchanged blocks and their gap bars (spec R28), like Bitbucket's hunk rows. */
+/* !important: the side-by-side rows set their own display. */
+.brx-doc > .brx-collapsed {
+  display: none !important;
+}
+
+.brx-gap {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: 0 0 8px;
+  padding: 2px 4px;
+  border-radius: 3px;
+  background: var(--ds-background-neutral, var(--brx-bg-subtle));
+  color: var(--ds-text-subtle, var(--brx-fg-muted));
+  font: 12px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+.brx-gap-button {
+  margin: 0;
+  padding: 1px 8px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.brx-gap-button:hover {
+  background: var(--ds-background-neutral-subtle-hovered, var(--brx-border));
+  color: var(--ds-text, var(--brx-fg));
+}
+
+.brx-gap-button:focus-visible {
+  outline: 2px solid var(--ds-border-focused, var(--brx-accent));
+  outline-offset: -2px;
+}
+
+/* The change that the last navigation step went to (R23): a light tint over
+   its own background and a bar at the left edge, in Bitbucket's focus color.
+   After a key, it also has the keyboard focus (D35); the tint and the bar are
+   its focus indicator, so there is no outline. Three classes: the side-by-side
+   rows reset their background with two. */
+.brx-content .brx-doc .brx-current {
+  --brx-current: var(--ds-border-focused, var(--brx-accent));
+  background-image: linear-gradient(
+    color-mix(in srgb, var(--brx-current) 14%, transparent),
+    color-mix(in srgb, var(--brx-current) 14%, transparent)
+  );
+  box-shadow: inset 3px 0 0 var(--brx-current);
+  outline: none;
+}
+
+/* The current change in Bitbucket's diff (R32): the same tint and left bar,
+   as an overlay over its line rows, because the line cells have their own
+   backgrounds. It also replaces Bitbucket's outline of a focused row. */
+[data-qa="bk-file__content"] [role="row"][data-brx-current] {
+  position: relative;
+}
+
+[data-qa="bk-file__content"] [role="row"][data-brx-current]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--ds-border-focused, var(--brx-accent)) 14%, transparent);
+  box-shadow: inset 3px 0 0 var(--ds-border-focused, var(--brx-accent));
+  pointer-events: none;
+}
+
+[data-qa="bk-file__content"] [role="row"][data-brx-current]:focus-visible {
+  outline: none !important;
+}
+
+/* A list item's number is outside its box. For the current item, an overlay
+   over the list indent and the block padding carries the tint and the bar, so
+   the bar is on the left edge of the blocks, not between the number and the
+   text. The indent is the browser's (also Bitbucket's), written out for the overlay. */
+.brx-doc > .brx-block > .brx-list {
+  padding-left: 40px;
+}
+
+.brx-content .brx-doc > .brx-block > .brx-list > li.brx-current {
+  position: relative;
+  box-shadow: none;
+}
+
+.brx-content .brx-doc > .brx-block > .brx-list > li.brx-current::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -50px;
+  width: 50px;
+  background: color-mix(in srgb, var(--brx-current) 14%, transparent);
+  box-shadow: inset 3px 0 0 var(--brx-current);
+  pointer-events: none;
+}
+
+.brx-banner,
+.brx-note {
+  padding: 2px 8px;
+  border-radius: 3px;
+  background: var(--brx-note-bg);
+  color: var(--brx-fg);
+  font-size: 12px;
+}
+
+.brx-notes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+/* Every changed block and list item has a colored bar at the right edge (R22, D27). */
+.brx-block {
+  margin: 0 0 8px;
+  padding: 0 10px;
+  border-right: 3px solid transparent;
+}
+
+.brx-block-added {
+  border-right-color: var(--brx-added-bar);
+  background: color-mix(in srgb, var(--brx-ins-bg) 45%, transparent);
+}
+
+.brx-block-removed {
+  border-right-color: var(--brx-removed-bar);
+  background: color-mix(in srgb, var(--brx-del-bg) 45%, transparent);
+}
+
+.brx-block-modified {
+  border-right-color: var(--brx-modified-bar);
+}
+
+.brx-ins {
+  background: var(--brx-ins-bg);
+  color: var(--brx-ins-fg);
+  text-decoration: none;
+  border-radius: 2px;
+}
+
+.brx-del {
+  background: var(--brx-del-bg);
+  color: var(--brx-del-fg);
+  text-decoration: line-through;
+  border-radius: 2px;
+}
+
+.brx-line {
+  display: block;
+  min-height: 1.4em;
+}
+
+.brx-ins-line {
+  background: var(--brx-ins-bg);
+}
+
+.brx-del-line {
+  background: var(--brx-del-bg);
+  text-decoration: line-through;
+}
+
+/* A list item reaches over the block padding, so its bar is on the bar line of the blocks. */
+.brx-li-added,
+.brx-li-removed,
+.brx-li-modified {
+  margin-right: -13px;
+  padding-right: 10px;
+  border-right: 3px solid var(--brx-modified-bar);
+}
+
+.brx-li-added {
+  border-right-color: var(--brx-added-bar);
+  background: color-mix(in srgb, var(--brx-ins-bg) 45%, transparent);
+}
+
+.brx-li-removed {
+  border-right-color: var(--brx-removed-bar);
+  background: color-mix(in srgb, var(--brx-del-bg) 45%, transparent);
+}
+
+.brx-view tr.brx-tr-added > * {
+  background: color-mix(in srgb, var(--brx-ins-bg) 60%, transparent);
+}
+
+.brx-view tr.brx-tr-removed > * {
+  background: color-mix(in srgb, var(--brx-del-bg) 60%, transparent);
+}
+
+.brx-li-unnumbered {
+  list-style-type: "− ";
+}
+
+.brx-img-gate {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 6px;
+  border: 1px dashed var(--brx-border);
+  border-radius: 3px;
+}
+
+.brx-img-gate-button,
+.brx-retry {
+  font: inherit;
+  cursor: pointer;
+}
+
+.brx-task {
+  margin-right: 4px;
+}
+
+.brx-view pre {
+  overflow: auto;
+  padding: 8px;
+  background: var(--brx-bg-subtle);
+  border-radius: 3px;
+}
+
+/* YAML front matter (spec R26): wrap long lines instead of a scroll bar. */
+.brx-view pre.brx-front-matter,
+.brx-view pre.brx-front-matter code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.brx-view table {
+  border-collapse: collapse;
+}
+
+.brx-view th,
+.brx-view td {
+  padding: 4px 8px;
+  border: 1px solid var(--brx-border);
+}
+
+.brx-view img {
+  max-width: 100%;
+}
+
+/* Side-by-side layout (spec R30, R31, D34): the old document on the left, the
+   new one on the right. A row holds one block, list item, or table pair. The
+   row has the change class, so its bar is at the right edge of the row. The
+   rows touch, so the line between the sides is continuous; the bars stop
+   2px before the row edges, so two changed rows show two bars. */
+/* A gap bar spans both sides; the rows have no space between them. */
+.brx-sbs > .brx-gap {
+  margin: 0;
+  border-radius: 0;
+}
+
+.brx-sbs .brx-sbs-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  margin: 0;
+  padding: 0;
+  border-right: 3px solid transparent;
+  background: none;
+}
+
+.brx-sbs .brx-sbs-row::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  right: -3px;
+  bottom: 2px;
+  width: 3px;
+  border-radius: 1px;
+  background: var(--brx-bar, transparent);
+}
+
+.brx-sbs .brx-block-modified,
+.brx-sbs .brx-li-modified {
+  --brx-bar: var(--brx-modified-bar);
+}
+
+.brx-sbs .brx-block-added,
+.brx-sbs .brx-li-added {
+  --brx-bar: var(--brx-added-bar);
+}
+
+.brx-sbs .brx-block-removed,
+.brx-sbs .brx-li-removed {
+  --brx-bar: var(--brx-removed-bar);
+}
+
+.brx-sbs .brx-sbs-side {
+  min-width: 0;
+  padding: 6px 10px;
+}
+
+.brx-sbs .brx-sbs-old {
+  border-right: 1px solid var(--brx-border);
+}
+
+.brx-sbs .brx-sbs-side > :first-child {
+  margin-top: 0;
+}
+
+.brx-sbs .brx-sbs-side > :last-child {
+  margin-bottom: 0;
+}
+
+.brx-sbs .brx-sbs-row > .brx-notes,
+.brx-sbs .brx-sbs-list > .brx-notes {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 6px 10px 0;
+}
+
+/* The side without a block. */
+.brx-sbs .brx-sbs-empty {
+  background: var(--brx-bg-subtle);
+}
+
+.brx-sbs .brx-block-removed > .brx-sbs-old,
+.brx-sbs .brx-li-removed > .brx-sbs-old {
+  background: color-mix(in srgb, var(--brx-del-bg) 45%, transparent);
+}
+
+.brx-sbs .brx-block-added > .brx-sbs-new,
+.brx-sbs .brx-li-added > .brx-sbs-new {
+  background: color-mix(in srgb, var(--brx-ins-bg) 45%, transparent);
+}
+
+/* The side already tells old from new, so removed text has no line-through. */
+.brx-sbs .brx-del,
+.brx-sbs .brx-del-line {
+  text-decoration: none;
+}
+
+/* A list with a note has its bar on the bar line of its items. */
+.brx-sbs .brx-sbs-list {
+  border-right: 3px solid var(--brx-bar, transparent);
+}
+
+.brx-sbs .brx-sbs-list > .brx-sbs-row {
+  --brx-bar: transparent;
+}
+
+.brx-sbs .brx-sbs-list > .brx-li-modified {
+  --brx-bar: var(--brx-modified-bar);
+}
+
+.brx-sbs .brx-sbs-list > .brx-li-added {
+  --brx-bar: var(--brx-added-bar);
+}
+
+.brx-sbs .brx-sbs-list > .brx-li-removed {
+  --brx-bar: var(--brx-removed-bar);
+}
+
+.brx-sbs .brx-sbs-list > .brx-sbs-row {
+  margin-right: -3px;
+}
+
+/* List items are tight, as in the unified layout. */
+.brx-sbs .brx-sbs-item > .brx-sbs-side {
+  padding-top: 1px;
+  padding-bottom: 1px;
+}
+
+.brx-sbs .brx-sbs-list > .brx-sbs-item:first-child > .brx-sbs-side,
+.brx-sbs .brx-sbs-list > .brx-notes + .brx-sbs-item > .brx-sbs-side {
+  padding-top: 6px;
+}
+
+.brx-sbs .brx-sbs-list > .brx-sbs-item:last-child > .brx-sbs-side {
+  padding-bottom: 6px;
+}
+
+.brx-sbs .brx-sbs-side .brx-list {
+  margin: 0;
+}
+
+/* A table pair: the rows of the two tables share their heights through
+   subgrid. The pair sets --brx-rows and --brx-cols. */
+.brx-sbs .brx-sbs-pair {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-template-rows: repeat(var(--brx-rows, 1), auto);
+}
+
+.brx-sbs .brx-sbs-pair > .brx-sbs-side {
+  grid-row: 1 / -1;
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.brx-sbs .brx-sbs-pair table {
+  grid-row: 1 / -1;
+  justify-self: start;
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-template-columns: repeat(var(--brx-cols, 1), auto);
+  max-width: 100%;
+  margin: 0;
+  overflow-x: auto;
+  border-top: 1px solid var(--brx-border);
+  border-left: 1px solid var(--brx-border);
+}
+
+.brx-sbs .brx-sbs-pair :is(thead, tbody, tfoot, tr) {
+  display: contents;
+}
+
+.brx-sbs .brx-sbs-pair :is(th, td) {
+  border-width: 0 1px 1px 0;
+  overflow-wrap: break-word;
+}
+
+.brx-view tr.brx-tr-filler > *,
+.brx-view .brx-filler-line {
+  background: var(--brx-bg-subtle);
+}
+
+.brx-view pre .brx-filler-line {
+  background: color-mix(in srgb, var(--brx-border) 45%, transparent);
+}
+
+/* Build block on the PR Overview tab (build-status-refresh spec B1, BD1). It
+   takes the place of Bitbucket's build card, which the attribute hides. The
+   block is a copy of that card with Bitbucket's own classes; the rules below
+   with the class brx-builds are for the extension's own form, without the card. */
+[data-testid="pr-cards-list"] > [data-brx-hidden] {
+  display: none !important;
+}
+
+/* Bitbucket draws a chevron to the right for a closed card; the block turns its chevron down. */
+[data-brx-builds][data-brx-collapsed] [data-panel-button-wrapper] svg {
+  transform: rotate(-90deg);
+}
+
+/* The check ring after the status time (build-status-refresh B13, B15). */
+.brx-check {
+  display: inline-flex;
+  width: 12px;
+  height: 12px;
+  margin: 0 0 0 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  vertical-align: -2px;
+  cursor: pointer;
+}
+
+.brx-check svg {
+  width: 12px;
+  height: 12px;
+}
+
+.brx-check-track,
+.brx-check-fill {
+  fill: none;
+  stroke-width: 2;
+}
+
+.brx-check-track {
+  stroke: var(--ds-border, var(--brx-border));
+}
+
+.brx-check-fill {
+  stroke: var(--ds-icon-information, #1d7afc);
+}
+
+.brx-check:focus-visible {
+  outline: 2px solid var(--ds-border-focused, #388bff);
+  outline-offset: 2px;
+}
+
+/* The tooltip of the check ring, in the style of Bitbucket's tooltips (B14, BD19). */
+.brx-tooltip {
+  position: fixed;
+  z-index: 10000;
+  max-width: 320px;
+  padding: 2px 6px;
+  border-radius: var(--ds-border-radius, 3px);
+  background: var(--ds-background-neutral-bold, #44546f);
+  color: var(--ds-text-inverse, #ffffff);
+  font: 400 12px/16px var(--ds-font-family-body, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+  pointer-events: none;
+  overflow-wrap: break-word;
+}
+
+.brx-tooltip[hidden] {
+  display: none;
+}
+
+[data-brx-builds] [data-brx-turn] svg {
+  animation: brx-builds-turn 1.2s linear infinite;
+}
+
+@keyframes brx-builds-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-brx-builds] [data-brx-turn] svg {
+    animation: none;
+  }
+}
+
+.brx-builds {
+  display: block;
+  padding: 18px 0 29px;
+  color: var(--ds-text, var(--brx-fg));
+  font: inherit;
+}
+
+.brx-builds-header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  margin: 0 0 13px;
+  padding: 0 0 0 24px;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 20px;
+  color: inherit;
+}
+
+.brx-builds-count strong {
+  font-weight: var(--ds-font-weight-bold, 700);
+}
+
+.brx-builds-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0 0 0 24px;
+  list-style: none;
+}
+
+.brx-builds-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+}
+
+.brx-builds-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.brx-builds-name {
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 20px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+a.brx-builds-name {
+  color: var(--ds-link, var(--brx-accent));
+}
+
+.brx-builds-time {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ds-text-subtlest, var(--brx-fg-muted));
+}
+
+.brx-builds-icon {
+  display: inline-flex;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  align-items: center;
+  justify-content: center;
+}
+
+.brx-builds-icon svg {
+  width: 24px;
+  height: 24px;
+}
