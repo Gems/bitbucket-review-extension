@@ -11,6 +11,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "package": "node scripts/build.mjs --zip",
+    "package:crx": "node scripts/pack-crx.mjs",
     "safari:app": "node scripts/safari-app.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",

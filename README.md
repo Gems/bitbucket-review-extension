@@ -14,11 +14,39 @@ With Bitbucket's setting **Load files → Individually**, the page scrolls to th
 
 On the **Overview** tab, the build block stays current: Bitbucket's own block shows the state from the page load only. The extension checks the build statuses around the expected end of each Bitbucket Pipelines run, from the durations of earlier runs of the same pipeline, and then less often. Checks run only while the browser tab is visible and the Overview tab shows. The times in the block count up live (every 5 seconds, then by the minute, and so on), and a row whose build still runs has a small blue ring: it fills up from one check to the next, its tooltip tells when the last check ran and when the next one comes, and a click on it checks at once.
 
-- Requests go only to `https://bitbucket.org`, with your existing session. Images from other hosts load only after a click.
-- Stores the selected mode and the durations of successful pipeline runs in the extension's own storage. No telemetry, no background script.
-- Changes: [CHANGELOG.md](CHANGELOG.md).
+Changes: [CHANGELOG.md](CHANGELOG.md). Data: see [Privacy](#privacy).
 
 Status: the page selectors and API calls were checked on a public Bitbucket PR. A check with the extension loaded in Chrome and Firefox on a private PR is still open.
+
+## Privacy
+
+This section is the privacy policy of the extension. Atlassian does not make, endorse, or support this extension. Bitbucket is a trademark of Atlassian.
+
+What the extension reads:
+
+- The pull request pages on `https://bitbucket.org` that you open.
+- From Bitbucket's API, with your existing Bitbucket session: the pull request, its list of changed files, the merge base, the contents of the changed Markdown files, the build statuses, and the Bitbucket Pipelines runs of these builds.
+
+Where requests go:
+
+- Only to `https://bitbucket.org`. The extension sends nothing to the developer or to any other server.
+- An image from another host in a rendered Markdown file loads only after you click it. Then your browser requests the image from that host, as for any web page.
+
+What the extension stores, in its own storage in your browser (`storage.local`). Web pages cannot read this storage.
+
+- `mode`: the selected mode, **Diff** or **Rich diff**.
+- `buildStats`: the durations of the last 20 successful Bitbucket Pipelines runs of each pipeline, with the repository name, the pipeline type and pattern, and the destination branch. A pipeline without a new run for 90 days is removed.
+- `buildIcons`: the build state icons, copied from Bitbucket's build card.
+
+What the extension does not do:
+
+- No telemetry, no analytics, no ads, and no background script.
+- It does not sell user data, and it does not give user data to the developer or to third parties.
+- It reacts to keyboard shortcuts on the pull request page. It does not record or send keys.
+
+To delete the stored data, remove the extension.
+
+Questions: open an issue in [Gems/bitbucket-review-extension](https://github.com/Gems/bitbucket-review-extension/issues).
 
 ## Preview without Bitbucket
 
