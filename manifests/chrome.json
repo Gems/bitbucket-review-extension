@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Markdown Review for Bitbucket",
+  "name": "Smooth Review for Bitbucket",
   "version": "0.0.0",
-  "description": "Rendered Markdown diffs with word-level highlights for Bitbucket Cloud pull requests.",
+  "description": "Smoother pull request review in Bitbucket Cloud. Rendered Markdown diffs, keyboard navigation, and live build status.",
   "author": "Eduard Gomoliako",
   "icons": {
     "16": "icons/icon-16.png",

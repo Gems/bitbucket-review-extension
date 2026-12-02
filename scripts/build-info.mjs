@@ -58,12 +58,12 @@ export function renderPopup({ version, build, changelog }) {
 <head>
 <meta charset="utf-8">
 <meta name="color-scheme" content="light dark">
-<title>Markdown Review for Bitbucket</title>
+<title>Smooth Review for Bitbucket</title>
 <link rel="stylesheet" href="popup.css">
 </head>
 <body>
 <header>
-<h1>Markdown Review for Bitbucket</h1>
+<h1>Smooth Review for Bitbucket</h1>
 <p class="build">${versionLine(version, build)}</p>
 </header>
 <main>

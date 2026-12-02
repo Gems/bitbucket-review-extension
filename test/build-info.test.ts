@@ -58,7 +58,7 @@ describe("renderPopup (C4)", () => {
 
   it("renders the dates as headings below the page title and the items as lists", () => {
     const doc = new DOMParser().parseFromString(renderPopup({ version: "0.1.0", build: null, changelog }), "text/html");
-    expect([...doc.querySelectorAll("h1")].map((h) => h.textContent)).toEqual(["Markdown Review for Bitbucket"]);
+    expect([...doc.querySelectorAll("h1")].map((h) => h.textContent)).toEqual(["Smooth Review for Bitbucket"]);
     expect(doc.querySelector("main h2")?.textContent).toBe("Change log");
     expect([...doc.querySelectorAll("main h3")].map((h) => h.textContent)).toEqual(["2026-12-01", "2026-11-30"]);
     expect([...doc.querySelectorAll("main li")].map((li) => li.textContent)).toEqual([
@@ -181,7 +181,7 @@ describe("manifests (C3, CI3)", () => {
     expect(manifest("chrome")).not.toHaveProperty("action");
     expect(manifest("firefox")).not.toHaveProperty("action");
     expect(manifest("safari")).toMatchObject({
-      action: { default_title: "Markdown Review for Bitbucket", default_popup: "popup.html" },
+      action: { default_title: "Smooth Review for Bitbucket", default_popup: "popup.html" },
     });
   });
 

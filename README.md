@@ -1,4 +1,4 @@
-<h1 align="center">Markdown Review for Bitbucket</h1>
+<h1 align="center">Smooth Review for Bitbucket</h1>
 
 <p align="center">
   <img src="icons/icon-256.png" alt="" width="96" height="96">
@@ -46,7 +46,7 @@ What the extension does not do:
 
 To delete the stored data, remove the extension.
 
-Questions: open an issue in [Gems/bitbucket-review-extension](https://github.com/Gems/bitbucket-review-extension/issues).
+Questions: open an issue in [Gems/smooth-review-for-bitbucket](https://github.com/Gems/smooth-review-for-bitbucket/issues).
 
 ## Preview without Bitbucket
 
@@ -69,7 +69,7 @@ npm run safari:app  # builds and installs the Safari app (macOS), prints its bui
 - Chrome: open `chrome://extensions`, turn on **Developer mode**, select **Load unpacked**, and select the folder `dist/chrome`.
 - Firefox: open `about:debugging#/runtime/this-firefox`, select **Load Temporary Add-on…**, and select the file `dist/firefox/manifest.json`.
 - Safari 18.4 or later, temporary extension: in **Settings > Advanced**, turn on **Show features for web developers**. In **Settings > Developer**, turn on **Allow unsigned extensions**, select **Add Temporary Extension…**, and select the folder `dist/safari`. Safari removes a temporary extension when you quit Safari, or after 24 hours.
-- Safari, installed app: run `npm run safari:app`. The script wraps `dist/safari` in an unsigned macOS app, installs it as `~/Applications/Markdown Review for Bitbucket.app`, and opens it. In Safari, turn on **Allow unsigned extensions** as for the temporary extension. Then turn on the extension in **Settings > Extensions**. Safari turns off **Allow unsigned extensions** each time it quits, so turn it on again after each start. To remove the extension, delete the app. Each run gives the app a larger build number: the UTC time of the build as `YYMMDDHHmm`.
+- Safari, installed app: run `npm run safari:app`. The script wraps `dist/safari` in an unsigned macOS app, installs it as `~/Applications/Smooth Review for Bitbucket.app`, and opens it. In Safari, turn on **Allow unsigned extensions** as for the temporary extension. Then turn on the extension in **Settings > Extensions**. Safari turns off **Allow unsigned extensions** each time it quits, so turn it on again after each start. To remove the extension, delete the app. Each run gives the app a larger build number: the UTC time of the build as `YYMMDDHHmm`.
 - Safari, toolbar button: a click on the extension's button shows the version, the build number, and the change log. So you can see which build runs.
 - Safari, app window: the window of the installed app shows the same version line and change log. The app opens it after each install and each time you open the app.
 - Safari, both ways: allow the extension on `bitbucket.org`: in **Settings > Extensions**, select it, and select **Edit Websites…**.

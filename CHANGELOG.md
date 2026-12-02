@@ -1,5 +1,9 @@
 # Change log
 
+## 2026-12-02
+
+- The extension is now called Smooth Review for Bitbucket. The Safari app has the new name too: delete the old Markdown Review for Bitbucket app.
+
 ## 2026-12-01
 
 - The extension's button in the Safari toolbar shows the version, the build number, and this change log. Each new Safari app has a larger build number.

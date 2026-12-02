@@ -10,10 +10,10 @@ import { buildNumber, renderAppPage, resizeAppWindow } from "./build-info.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const pkg = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
-const appName = "Markdown Review for Bitbucket";
+const appName = "Smooth Review for Bitbucket";
 // The packager derives the app's bundle identifier from the app name. With any other value, the
 // extension identifier is not prefixed with the app identifier, and the build fails.
-const bundleId = "local.Markdown-Review-for-Bitbucket";
+const bundleId = "local.Smooth-Review-for-Bitbucket";
 const projectDir = join(root, "dist", "safari-xcode");
 const app = join(projectDir, "build", "Build", "Products", "Release", `${appName}.app`);
 const installed = join(homedir(), "Applications", `${appName}.app`);

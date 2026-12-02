@@ -50,7 +50,7 @@ async function buildOne(browser, licenses) {
   await writeFile(join(out, "THIRD_PARTY_LICENSES.txt"), licenses);
 
   if (wantZip) {
-    const zip = join(root, "dist", `bitbucket-review-extension-${browser}-v${pkg.version}.zip`);
+    const zip = join(root, "dist", `smooth-review-for-bitbucket-${browser}-v${pkg.version}.zip`);
     await rm(zip, { force: true });
     execFileSync("zip", ["-qr", zip, "."], { cwd: out });
     console.log(`zipped ${zip}`);

@@ -1,6 +1,6 @@
 // Builds dist/chrome and packs it into a CRX file signed with the Chrome Web Store upload key
 // (docs/chrome-web-store-release/spec.md W10, WD7, WI1, WI3). Run it with `npm run package:crx`.
-//   BRX_CHROME_KEY  the private key (PEM), default ~/.config/bitbucket-review-extension/chrome-web-store-key.pem
+//   BRX_CHROME_KEY  the private key (PEM), default ~/.config/smooth-review-for-bitbucket/chrome-web-store-key.pem
 //   CHROME          the Chrome executable, default /Applications/Google Chrome.app/Contents/MacOS/Google Chrome
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -13,11 +13,11 @@ import { fileURLToPath } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const pkg = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
 const key =
-  process.env.BRX_CHROME_KEY ?? join(homedir(), ".config", "bitbucket-review-extension", "chrome-web-store-key.pem");
+  process.env.BRX_CHROME_KEY ?? join(homedir(), ".config", "smooth-review-for-bitbucket", "chrome-web-store-key.pem");
 const chrome = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const source = join(root, "dist", "chrome");
 const packed = join(root, "dist", "chrome.crx");
-const target = join(root, "dist", `bitbucket-review-extension-chrome-v${pkg.version}.crx`);
+const target = join(root, "dist", `smooth-review-for-bitbucket-chrome-v${pkg.version}.crx`);
 
 function fail(message) {
   console.error(`pack-crx: ${message}`);
