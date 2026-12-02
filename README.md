@@ -6,6 +6,8 @@
 
 A browser extension for Chrome, Firefox, and Safari. On Bitbucket Cloud pull-request pages, it adds two icon buttons to the header of each changed Markdown file, next to **Viewed**: **Diff** shows Bitbucket's diff, and **Rich diff** shows the rendered file with the changes marked. In a changed paragraph, only the changed words are highlighted. The selected mode applies to all Markdown files and stays after a page reload.
 
+**Rich diff** follows Bitbucket's setting **Whitespace changes** (the gear button in the filter bar, group **Show**). While the setting is off, blocks, table rows, and code lines that changed only in whitespace show as unchanged, for example a reflowed paragraph or a reindented code line. A new value applies when you save the setting.
+
 In **Rich diff**, the top row shows the number of changed, added, and removed blocks. The buttons **↓** and **↑**, or the keys `e` and `Shift+E`, go to the next and the previous change. Bitbucket's keyboard shortcut dialog lists these keys.
 
 On a non-Latin keyboard layout, Bitbucket's own single-key shortcuts, such as `j`, `k`, and `Shift+A`, work with the same physical keys as on the US layout.
@@ -26,6 +28,8 @@ What the extension reads:
 
 - The pull request pages on `https://bitbucket.org` that you open.
 - From Bitbucket's API, with your existing Bitbucket session: the pull request, its list of changed files, the merge base, the contents of the changed Markdown files, the build statuses, and the Bitbucket Pipelines runs of these builds.
+- In **Rich diff**, also from Bitbucket's API: the ID of your Bitbucket account, and the value of your Bitbucket setting **Whitespace changes**. The extension does not store them.
+- When you save Bitbucket's diff settings: the value of **Whitespace changes** in that dialog.
 
 Where requests go:
 

@@ -1,10 +1,14 @@
-// Same-origin client for Bitbucket's /!api/2.0 (spec D6). This is the only
-// module that sends requests (invariant I3). Redirects are never followed, so a
-// response cannot lead to another host (for example, Git LFS storage).
+// Same-origin client for Bitbucket's /!api/2.0 (spec D6) and for one internal
+// endpoint, the user preference of Bitbucket's setting "Whitespace changes"
+// (spec D51). This is the only module that sends requests (invariant I3).
+// Redirects are never followed, so a response cannot lead to another host (for
+// example, Git LFS storage).
 import { encodePath } from "../markdown/render";
 import type { PrRef } from "./route";
 
 export const API_BASE = "/!api/2.0";
+/** Bitbucket's internal API; only the user preferences are read (spec D51). */
+export const INTERNAL_API_BASE = "/!api/internal";
 export const MAX_DIFFSTAT_PAGES = 20;
 export const MAX_FILE_BYTES = 1024 * 1024;
 /** The build statuses of a PR are read up to this number of pages of 100 (spec B2). */
@@ -232,6 +236,18 @@ export function createApi(fetcher: Fetcher = defaultFetcher) {
         selectorPattern: raw.target?.selector?.pattern ?? null,
         destination: raw.target?.type === "pipeline_pullrequest_target" ? (raw.target.destination ?? null) : null,
       };
+    },
+
+    /** The UUID of the signed-in user, for example "{…}" (spec D51). Signed out, Bitbucket answers HTTP 401. */
+    async currentUserUuid(signal?: AbortSignal): Promise<string> {
+      const raw = await getJson<{ uuid?: string }>(`${API_BASE}/user`, signal);
+      if (!raw.uuid) throw new Error("User data has no UUID");
+      return raw.uuid;
+    },
+
+    /** The JSON value of a user preference of Bitbucket (spec D51). Without a saved value, Bitbucket answers HTTP 404. */
+    async userPreference(uuid: string, key: string, signal?: AbortSignal): Promise<unknown> {
+      return getJson<unknown>(`${INTERNAL_API_BASE}/user/preferences/${encodeURIComponent(uuid)}/${encodeURIComponent(key)}/`, signal);
     },
 
     /** Raw file text at a commit (spec R3). Throws TooLargeError above MAX_FILE_BYTES. */

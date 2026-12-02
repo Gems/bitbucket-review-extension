@@ -2,6 +2,7 @@
 
 ## 2026-12-02
 
+- **Rich diff** follows Bitbucket's setting **Whitespace changes**. While the setting is off, text, tables, and code lines that changed only in whitespace show as unchanged.
 - The extension is now called Smooth Review for Bitbucket. The Safari app has the new name too: delete the old Markdown Review for Bitbucket app.
 
 ## 2026-12-01

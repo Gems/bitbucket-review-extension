@@ -23,6 +23,12 @@ export type Block = {
   items?: Block[];
 };
 
+/** Options of the block alignment. */
+export type DiffOptions = {
+  /** Bitbucket hides whitespace changes (spec R40, D52): sources that differ only in whitespace are equal. */
+  ignoreWhitespace?: boolean;
+};
+
 export type BlockOp =
   | { op: "equal"; old: Block; new: Block }
   | { op: "removed"; old: Block }
@@ -63,22 +69,32 @@ export function lex(text: string): Token[] {
   return [front as Token, ...lexer.lexer(source.slice(match[0].length))];
 }
 
-function makeBlock(type: string, text: string, token: Token): Block {
-  return { key: `${type}\u0000${text}`, text, token };
+/** The text without any whitespace: two sources with the same result differ only in whitespace (spec D52, as `git diff -w`). */
+export function withoutWhitespace(text: string): string {
+  return text.replace(/\s+/gu, "");
 }
 
-function toBlock(token: Token): Block {
-  const block = makeBlock(token.type, token.raw.trimEnd(), token);
+/** The text that the key of a block, list item, or table row compares (spec "Block alignment", step 3; D52). */
+function keyText(text: string, options: DiffOptions): string {
+  return options.ignoreWhitespace ? withoutWhitespace(text) : text;
+}
+
+function makeBlock(type: string, text: string, token: Token, options: DiffOptions): Block {
+  return { key: `${type}\u0000${keyText(text, options)}`, text, token };
+}
+
+function toBlock(token: Token, options: DiffOptions): Block {
+  const block = makeBlock(token.type, token.raw.trimEnd(), token, options);
   if (token.type === "list") {
     block.items = (token as Tokens.List).items.map((item) =>
-      makeBlock("list_item", item.raw.replace(LIST_MARKER, "").trimEnd(), item as Token),
+      makeBlock("list_item", item.raw.replace(LIST_MARKER, "").trimEnd(), item as Token, options),
     );
   }
   return block;
 }
 
-export function toBlocks(tokens: Token[]): Block[] {
-  return tokens.filter((t) => t.type !== "space").map(toBlock);
+export function toBlocks(tokens: Token[], options: DiffOptions = {}): Block[] {
+  return tokens.filter((t) => t.type !== "space").map((t) => toBlock(t, options));
 }
 
 /**
@@ -121,10 +137,10 @@ export function notesFor(a: Token, b: Token): string[] {
   return notes;
 }
 
-function pairOp(oldBlock: Block, newBlock: Block): BlockOp {
+function pairOp(oldBlock: Block, newBlock: Block, options: DiffOptions): BlockOp {
   const notes = notesFor(oldBlock.token, newBlock.token);
   if (oldBlock.items && newBlock.items) {
-    return { op: "list", old: oldBlock, new: newBlock, items: alignBlocks(oldBlock.items, newBlock.items), notes };
+    return { op: "list", old: oldBlock, new: newBlock, items: alignBlocks(oldBlock.items, newBlock.items, options), notes };
   }
   return { op: "modified", old: oldBlock, new: newBlock, notes };
 }
@@ -250,14 +266,19 @@ export function itemScore(a: Item, b: Item): number {
   return a.first && a.first === b.first ? Math.max(score, MIN_WORD_SIMILARITY) : score;
 }
 
+/** The key of a table row from its cell texts (spec R19); without whitespace while Bitbucket hides whitespace changes (D52). */
+export function rowKey(cells: string[], options: DiffOptions = {}): string {
+  return cells.map((c) => keyText(c, options)).join("\u0000");
+}
+
 /** Items of a container block: list items, or table rows with the header row first. */
-function itemsOf(block: Block): Item[] | null {
+function itemsOf(block: Block, options: DiffOptions): Item[] | null {
   if (block.items) return block.items;
   if (block.token.type !== "table") return null;
   const table = block.token as Tokens.Table;
   return [table.header, ...table.rows].map((cells) => {
     const texts = cells.map((c) => c.text.trim());
-    return { key: texts.join("\u0000"), text: texts.join(" "), first: texts[0] };
+    return { key: rowKey(texts, options), text: texts.join(" "), first: texts[0] };
   });
 }
 
@@ -277,27 +298,31 @@ export function itemOverlap(a: Item[], b: Item[]): number {
  * Pair score of two blocks: the word similarity. For two lists or two tables
  * that keep at least MIN_ITEM_OVERLAP of their items, the item overlap if it is higher.
  */
-function blockScore(a: Block, b: Block): number {
+function blockScore(a: Block, b: Block, options: DiffOptions): number {
   const words = similarity(a.text, b.text);
-  const ia = itemsOf(a);
-  const ib = itemsOf(b);
+  const ia = itemsOf(a, options);
+  const ib = itemsOf(b, options);
   if (!ia || !ib) return words;
   const overlap = itemOverlap(ia, ib);
   return overlap >= MIN_ITEM_OVERLAP ? Math.max(words, overlap) : words;
 }
 
-/** Aligns two block lists and pairs the changed blocks. */
-export function alignBlocks(oldBlocks: Block[], newBlocks: Block[]): BlockOp[] {
+/** Aligns two block lists and pairs the changed blocks. The keys of the blocks already follow `options` (toBlocks). */
+export function alignBlocks(oldBlocks: Block[], newBlocks: Block[], options: DiffOptions = {}): BlockOp[] {
   const ops = align(oldBlocks, newBlocks, {
     key: (b) => b.key,
     text: (b) => b.text,
     canPair: (a, b) => a.token.type === b.token.type,
-    score: blockScore,
+    score: (a, b) => blockScore(a, b, options),
   });
-  return ops.map((op) => (op.op === "paired" ? pairOp(op.old, op.new) : op));
+  return ops.map((op) => (op.op === "paired" ? pairOp(op.old, op.new, options) : op));
 }
 
-/** Aligns two Markdown documents block by block (spec R6). */
-export function diffMarkdown(oldText: string, newText: string): BlockOp[] {
-  return alignBlocks(toBlocks(lex(oldText)), toBlocks(lex(newText)));
+/**
+ * Aligns two Markdown documents block by block (spec R6). With
+ * `ignoreWhitespace`, blocks, list items, and table rows that differ only in
+ * whitespace are equal (spec R40, D52).
+ */
+export function diffMarkdown(oldText: string, newText: string, options: DiffOptions = {}): BlockOp[] {
+  return alignBlocks(toBlocks(lex(oldText), options), toBlocks(lex(newText), options), options);
 }

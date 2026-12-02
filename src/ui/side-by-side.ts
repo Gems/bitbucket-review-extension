@@ -44,24 +44,25 @@ function row(doc: Document, className: string, oldContent: Node | null, newConte
 }
 
 /** Side marks for a modified block pair; null to fall back to a removed and an added row. */
-function markSides(op: ModifiedOp, oldFile: FileRef | null, newFile: FileRef | null, doc: Document): SideMarks<Node> | null {
+function markSides(op: ModifiedOp, input: ViewInput, doc: Document): SideMarks<Node> | null {
+  const { oldFile, newFile, options = {} } = input;
   const type = op.new.token.type;
   if (type === "code") {
     const a = op.old.token as Tokens.Code;
     const b = op.new.token as Tokens.Code;
-    return markCodeSides(a.text, b.text, b.lang, doc);
+    return markCodeSides(a.text, b.text, b.lang, doc, options);
   }
   if (type === FRONT_MATTER) {
     const a = op.old.token as FrontMatterToken;
     const b = op.new.token as FrontMatterToken;
-    const marks = markCodeSides(a.text, b.text, "yaml", doc);
+    const marks = markCodeSides(a.text, b.text, "yaml", doc, options);
     marks.old.classList.add(FRONT_MATTER_CLASS);
     marks.new.classList.add(FRONT_MATTER_CLASS);
     return marks;
   }
   const oldFrag = renderBlock(op.old, oldFile);
   const newFrag = renderBlock(op.new, newFile);
-  return type === "table" ? markTableSides(oldFrag, newFrag) : markWordSides(oldFrag, newFrag);
+  return type === "table" ? markTableSides(oldFrag, newFrag, options) : markWordSides(oldFrag, newFrag);
 }
 
 /**
@@ -149,7 +150,7 @@ export function buildSideBySide(input: ViewInput, doc: Document = document): HTM
     } else if (op.op === "added") {
       root.append(row(doc, "brx-block-added", null, renderBlock(op.new, newFile)));
     } else if (op.op === "modified") {
-      const marks = markSides(op, oldFile, newFile, doc);
+      const marks = markSides(op, input, doc);
       if (!marks) {
         root.append(row(doc, "brx-block-removed", renderBlock(op.old, oldFile), null));
         root.append(row(doc, "brx-block-added", null, renderBlock(op.new, newFile)));

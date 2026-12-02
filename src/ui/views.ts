@@ -1,6 +1,6 @@
 // The rich diff view built from block operations (spec "Views").
 import type { Tokens } from "marked";
-import { FRONT_MATTER, type Block, type BlockOp, type FrontMatterToken } from "../markdown/blocks";
+import { FRONT_MATTER, type Block, type BlockOp, type DiffOptions, type FrontMatterToken } from "../markdown/blocks";
 import { FRONT_MATTER_CLASS, loadGatedImage, renderListItem, renderTokens, type FileRef } from "../markdown/render";
 import { markCodeLines, markTable, markWords, type MarkResult } from "../markdown/words";
 import { collapseUnchanged, ENTIRE_BUTTON_CLASS, expandGap, GAP_BUTTON_CLASS, isEntireFile, setEntireFile, type Expand } from "./gaps";
@@ -12,6 +12,8 @@ export type ViewInput = {
   newFile: FileRef | null;
   /** Notes shown above the document, for example "Renamed from a.md". */
   banners: string[];
+  /** The options of the block alignment that gave `ops`; code lines and table rows compare with the same rule (spec R40, D52). */
+  options?: DiffOptions;
 };
 
 export const COMMENTS_NOTE = "Inline comments are visible only in Diff mode.";
@@ -36,23 +38,24 @@ function renderBlock(block: Block, file: FileRef | null): DocumentFragment {
 }
 
 /** Word, line, or cell marks for a modified block pair; null to fall back to removed + added. */
-function markPair(op: Extract<BlockOp, { op: "modified" }>, oldFile: FileRef | null, newFile: FileRef | null, doc: Document): MarkResult<Node> | null {
+function markPair(op: Extract<BlockOp, { op: "modified" }>, input: ViewInput, doc: Document): MarkResult<Node> | null {
+  const { oldFile, newFile, options = {} } = input;
   const type = op.new.token.type;
   if (type === "code") {
     const a = op.old.token as Tokens.Code;
     const b = op.new.token as Tokens.Code;
-    return markCodeLines(a.text, b.text, b.lang, doc);
+    return markCodeLines(a.text, b.text, b.lang, doc, options);
   }
   if (type === FRONT_MATTER) {
     const a = op.old.token as FrontMatterToken;
     const b = op.new.token as FrontMatterToken;
-    const marks = markCodeLines(a.text, b.text, "yaml", doc);
+    const marks = markCodeLines(a.text, b.text, "yaml", doc, options);
     marks.unified.classList.add(FRONT_MATTER_CLASS);
     return marks;
   }
   const oldFrag = renderBlock(op.old, oldFile);
   const newFrag = renderBlock(op.new, newFile);
-  return type === "table" ? markTable(oldFrag, newFrag) : markWords(oldFrag, newFrag);
+  return type === "table" ? markTable(oldFrag, newFrag, options) : markWords(oldFrag, newFrag);
 }
 
 export function notesEl(doc: Document, notes: string[]): HTMLElement | null {
@@ -141,7 +144,7 @@ function documentView(input: ViewInput, doc: Document): HTMLElement {
     } else if (op.op === "added") {
       root.append(blockBox(doc, "added", renderBlock(op.new, input.newFile)));
     } else if (op.op === "modified") {
-      const marks = markPair(op, input.oldFile, input.newFile, doc);
+      const marks = markPair(op, input, doc);
       if (!marks) {
         root.append(blockBox(doc, "removed", renderBlock(op.old, input.oldFile)));
         root.append(blockBox(doc, "added", renderBlock(op.new, input.newFile)));

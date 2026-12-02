@@ -12,6 +12,7 @@ import {
   openModal,
   pressShortcut,
   prHeader,
+  savedIgnoreWhitespace,
   SELECTORS,
   showsDiffOf,
   type Card,
@@ -23,6 +24,7 @@ import { createBuildBlock, type IconStore } from "./ui/build-block";
 import { diffMarkdown } from "./markdown/blocks";
 import type { FileRef } from "./markdown/render";
 import { ContextStore, filePath, isMarkdownPath, type MdFile, type PrContext } from "./review/context";
+import { WhitespaceSetting } from "./review/whitespace";
 import { CardController, ForkError, LfsError } from "./ui/controller";
 import { createModeSwitch, type Mode } from "./ui/switch";
 import { goToChange, goToEdgeChange, navigationKey, relayedShortcut, SHORTCUT_HELP, type Direction } from "./ui/navigate";
@@ -109,6 +111,9 @@ export function createApp(env: AppEnv) {
     // A click on a check ring (build-status-refresh B15).
     onCheckNow: () => void builds.checkNow(),
   });
+  // Bitbucket's setting "Whitespace changes" (spec R40, D51).
+  const whitespace = new WhitespaceSetting(env.api, logOnce);
+
   const builds = createRefresher({
     api: env.api,
     stats: env.buildStats ?? memoryStatsStore(),
@@ -170,11 +175,16 @@ export function createApp(env: AppEnv) {
       file.status === "removed" || !file.newPath
         ? null
         : { fullName: context.source.fullName, commit: context.source.commit, path: file.newPath };
-    const [oldText, newText] = await Promise.all([
+    const [oldText, newText, ignoreWhitespace] = await Promise.all([
       oldRef ? env.api.fileText(oldRef.fullName, oldRef.commit, oldRef.path, signal) : Promise.resolve(""),
       newRef ? env.api.fileText(newRef.fullName, newRef.commit, newRef.path, signal) : Promise.resolve(""),
+      whitespace.ignore(),
     ]);
-    return buildRichView({ ops: diffMarkdown(oldText, newText), oldFile: oldRef, newFile: newRef, banners: banners(file) }, env.doc);
+    const options = { ignoreWhitespace };
+    return buildRichView(
+      { ops: diffMarkdown(oldText, newText, options), oldFile: oldRef, newFile: newRef, banners: banners(file), options },
+      env.doc,
+    );
   }
 
   /**
@@ -473,6 +483,22 @@ export function createApp(env: AppEnv) {
     if (entireModal.view) applyLayout(entireModal.view, split ? "split" : "unified");
   }
 
+  /**
+   * Save in Bitbucket's dialog "Global diff view settings" (spec R40, D51):
+   * with a new value of "Whitespace changes", the rich views are built again.
+   * The listener only reads the form; Bitbucket handles the submit.
+   */
+  function onSubmit(event: Event): void {
+    const form = event.target;
+    if (!(form instanceof Element)) return;
+    const ignore = savedIgnoreWhitespace(form);
+    if (ignore === null) return;
+    void whitespace.save(ignore).then((changed) => {
+      if (!changed || stopped) return;
+      for (const c of controllers.values()) c.invalidate();
+    });
+  }
+
   /** An app of a newer content script has started (R39, D50). */
   const onHandover = () => stop();
 
@@ -515,6 +541,8 @@ export function createApp(env: AppEnv) {
     (win?.navigation as Navigation | undefined)?.addEventListener("navigate", onNavigate);
     // Not debounced: a check that is due runs as soon as the tab shows (B4).
     env.doc.addEventListener("visibilitychange", onVisibility);
+    // Capture phase: the extension reads the settings form before Bitbucket's handler (R40, D51).
+    env.doc.addEventListener("submit", onSubmit, true);
     void tick();
   }
 
@@ -529,6 +557,7 @@ export function createApp(env: AppEnv) {
     env.doc.removeEventListener("scroll", onScroll, { capture: true });
     (env.doc.defaultView?.navigation as Navigation | undefined)?.removeEventListener("navigate", onNavigate);
     env.doc.removeEventListener("visibilitychange", onVisibility);
+    env.doc.removeEventListener("submit", onSubmit, true);
     builds.stop();
     buildBlock.detach();
     observer?.disconnect();

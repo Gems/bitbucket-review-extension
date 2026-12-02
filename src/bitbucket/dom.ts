@@ -68,6 +68,17 @@
 // File headers and the file tree are sticky at `top: var(--pr-compact-header-bottom)`;
 // an element between the scroll container and the page content sets that variable inline.
 //
+// Dialog "Global diff view settings" (the settings button at the right end of
+// the filter bar), checked on 2026-12-02 (PR #44 of atlassian/aws-s3-deploy,
+// signed out; spec R40, D51):
+//
+//   section[data-testid="modal-dialog"]
+//     form                                    all fields and buttons
+//       input#diff-settings-ignore-whitespace-toggle[name="shouldIgnoreWhitespace"]
+//                                             "Whitespace changes"; checked while whitespace changes show
+//       button[type="button"]                 Cancel
+//       button[type="submit"]                 Save
+//
 // Keyboard shortcut dialog (Help > Keyboard shortcuts, or ?), checked on 2026-11-25:
 //
 //   section[data-testid="modal-dialog"]
@@ -101,6 +112,8 @@ export const SELECTORS = {
   /** The "…" menu of the "View entire file" modal; only that modal has it. */
   entireFileMenu: '[data-testid="view-entire-file-dropdown-menu--trigger"]',
   dialogBody: 'section[data-testid="modal-dialog"] [data-testid="modal-dialog--body"]',
+  /** The checkbox "Whitespace changes" in the dialog "Global diff view settings" (spec R40, D51). */
+  whitespaceToggle: "#diff-settings-ignore-whitespace-toggle",
   /** Bitbucket's compact copy of the PR header; its parent is the header block. The same selector is in styles.css. */
   compactHeader: "#sticky-header-content",
   prHeader: '[data-testid="pr-header"]',
@@ -420,6 +433,16 @@ export function entireFileModal(doc: Document): { body: HTMLElement; sideBySide:
   if (!body) return null;
   const grid = body.querySelector('[role="grid"]');
   return { body, sideBySide: grid ? isSideBySideGrid(grid) : null };
+}
+
+/**
+ * The value of "Whitespace changes" in a submitted form: true when Bitbucket
+ * hides whitespace changes (the checkbox is cleared); null for another form
+ * (spec R40, D51).
+ */
+export function savedIgnoreWhitespace(form: Element): boolean | null {
+  const toggle = form.querySelector(SELECTORS.whitespaceToggle);
+  return toggle instanceof HTMLInputElement ? !toggle.checked : null;
 }
 
 function keyList(doc: Document, keys: string[], template: Element | null): HTMLElement {

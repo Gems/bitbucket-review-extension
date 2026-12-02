@@ -1,7 +1,7 @@
 // Word-level and line-level marks (spec R17–R20, D14, D17, D18).
 // Works on rendered, sanitized nodes. Builds marks with DOM methods only (I2).
-import { diffArrays, diffLines } from "diff";
-import { align, itemScore, MIN_WORD_SIMILARITY, similarity, type Item } from "./blocks";
+import { diffArrays } from "diff";
+import { align, itemScore, MIN_WORD_SIMILARITY, rowKey, similarity, withoutWhitespace, type DiffOptions, type Item } from "./blocks";
 import { GATE_CLASS, GATE_SRC_ATTR, SOURCE_URL_ATTR } from "./render";
 import { groupChanges, joinShortRuns } from "./runs";
 import { segment } from "./segment";
@@ -383,10 +383,10 @@ function markRow(a: HTMLTableRowElement, u: HTMLTableRowElement, sides = false):
 
 type Row = Item & { index: number };
 
-function rowsOf(rows: HTMLTableRowElement[]): Row[] {
+function rowsOf(rows: HTMLTableRowElement[], options: DiffOptions): Row[] {
   return rows.map((row, index) => {
     const cells = Array.from(row.cells, cellText);
-    return { index, key: cells.join("\u0000"), text: cells.join(" "), first: cells[0] };
+    return { index, key: rowKey(cells, options), text: cells.join(" "), first: cells[0] };
   });
 }
 
@@ -406,7 +406,7 @@ type TablePair = {
  * like blocks: equal rows match, and in each replace region similar rows pair.
  * Null when the numbers of columns differ or a header cell is over the atom limit.
  */
-function pairTables(oldCopy: Node, newCopy: Node, sides: boolean): TablePair | null {
+function pairTables(oldCopy: Node, newCopy: Node, sides: boolean, options: DiffOptions): TablePair | null {
   const oldTable = findTable(oldCopy);
   const newTable = findTable(newCopy);
   if (!oldTable || !newTable) return null;
@@ -418,7 +418,7 @@ function pairTables(oldCopy: Node, newCopy: Node, sides: boolean): TablePair | n
 
   const oldRows = bodyRows(oldTable);
   const newRows = bodyRows(newTable);
-  const ops = align(rowsOf(oldRows), rowsOf(newRows), { key: (r) => r.key, text: (r) => r.text, score: itemScore });
+  const ops = align(rowsOf(oldRows, options), rowsOf(newRows, options), { key: (r) => r.key, text: (r) => r.text, score: itemScore });
   const rows = ops.map((op) => ({
     old: op.op === "added" ? null : (oldRows[op.old.index] ?? null),
     new: op.op === "removed" ? null : (newRows[op.new.index] ?? null),
@@ -437,11 +437,12 @@ function setBodyRows(table: HTMLTableElement, rows: HTMLTableRowElement[]): void
  * Body rows are aligned like blocks. Paired rows and the header get word marks
  * per cell. Added rows get the class brx-tr-added. Removed rows get the class
  * brx-tr-removed and are shown in their old position.
+ * With `ignoreWhitespace`, rows that differ only in whitespace are equal (D52).
  * Null when the numbers of columns differ or a cell is over the atom limit.
  */
-export function markTable<T extends Node>(oldNode: T, newNode: T): MarkResult<T> | null {
+export function markTable<T extends Node>(oldNode: T, newNode: T, options: DiffOptions = {}): MarkResult<T> | null {
   const unified = newNode.cloneNode(true) as T;
-  const t = pairTables(oldNode.cloneNode(true), unified, false);
+  const t = pairTables(oldNode.cloneNode(true), unified, false, options);
   if (!t) return null;
   let changed = t.changed;
   const ordered: HTMLTableRowElement[] = [];
@@ -482,10 +483,10 @@ function fillerRow(doc: Document, cells: number): HTMLTableRowElement {
  * added row (class brx-tr-added) has one on the old side. Paired rows get side
  * marks per cell. Null in the same cases as the function markTable.
  */
-export function markTableSides<T extends Node>(oldNode: T, newNode: T): SideMarks<T> | null {
+export function markTableSides<T extends Node>(oldNode: T, newNode: T, options: DiffOptions = {}): SideMarks<T> | null {
   const old = oldNode.cloneNode(true) as T;
   const neu = newNode.cloneNode(true) as T;
-  const t = pairTables(old, neu, true);
+  const t = pairTables(old, neu, true, options);
   if (!t) return null;
   const columns = headRow(t.newTable)?.cells.length ?? 0;
   let changed = t.changed;
@@ -532,34 +533,48 @@ function codeBlock(doc: Document, lang: string | undefined): { pre: HTMLPreEleme
   return { pre, code };
 }
 
-function splitLines(value: string): string[] {
-  const lines = value.split("\n");
-  if (lines[lines.length - 1] === "") lines.pop();
+/** The lines of a code text; a text without a final line break still ends its last line, and an empty text is one empty line. */
+function splitLines(text: string): string[] {
+  const lines = (text.endsWith("\n") ? text : `${text}\n`).split("\n");
+  lines.pop();
   return lines;
 }
 
-/** Line changes of two code texts; both texts end with a line break. */
-function lineChanges(oldText: string, newText: string) {
-  const withBreak = (text: string) => (text.endsWith("\n") ? text : `${text}\n`);
-  return diffLines(withBreak(oldText), withBreak(newText)).map((change) => ({
-    kind: change.removed ? "removed" : change.added ? "added" : "equal",
-    lines: splitLines(change.value),
-  }));
+/** A run of equal, removed, or added lines, with the lines of each side: an equal run has both. */
+type LineRun = { kind: "equal" | "removed" | "added"; old: string[]; new: string[] };
+
+/**
+ * Line changes of two code texts. With `ignoreWhitespace`, two lines that
+ * differ only in whitespace are equal, as in `git diff -w` (spec D52).
+ */
+function lineChanges(oldText: string, newText: string, options: DiffOptions): LineRun[] {
+  const a = splitLines(oldText);
+  const b = splitLines(newText);
+  const key = options.ignoreWhitespace ? withoutWhitespace : (line: string) => line;
+  let oi = 0;
+  let ni = 0;
+  return diffArrays(a.map(key), b.map(key)).map((change): LineRun => {
+    const n = change.count;
+    if (change.removed) return { kind: "removed", old: a.slice(oi, (oi += n)), new: [] };
+    if (change.added) return { kind: "added", old: [], new: b.slice(ni, (ni += n)) };
+    return { kind: "equal", old: a.slice(oi, (oi += n)), new: b.slice(ni, (ni += n)) };
+  });
 }
 
-/** Line-level marks for two code blocks (spec R18, D17). */
+/** Line-level marks for two code blocks (spec R18, D17). An equal line shows its new text (D52). */
 export function markCodeLines(
   oldText: string,
   newText: string,
   lang: string | undefined,
   doc: Document = document,
+  options: DiffOptions = {},
 ): MarkResult<HTMLPreElement> {
   const { pre, code } = codeBlock(doc, lang);
   let changed = false;
-  for (const { kind, lines } of lineChanges(oldText, newText)) {
-    if (kind !== "equal") changed = true;
-    const className = kind === "removed" ? DEL_LINE_CLASS : kind === "added" ? INS_LINE_CLASS : null;
-    for (const line of lines) code.append(lineSpan(doc, line, className));
+  for (const run of lineChanges(oldText, newText, options)) {
+    if (run.kind !== "equal") changed = true;
+    const className = run.kind === "removed" ? DEL_LINE_CLASS : run.kind === "added" ? INS_LINE_CLASS : null;
+    for (const line of run.kind === "removed" ? run.old : run.new) code.append(lineSpan(doc, line, className));
   }
   return { unified: pre, changed };
 }
@@ -567,13 +582,15 @@ export function markCodeLines(
 /**
  * Line-level marks for the two sides of a code block pair (spec R31): removed
  * lines on the old side, added lines on the new side. Empty filler lines keep
- * each unchanged line on the same row on both sides.
+ * each unchanged line on the same row on both sides. Each side shows its own
+ * text of an unchanged line (D52).
  */
 export function markCodeSides(
   oldText: string,
   newText: string,
   lang: string | undefined,
   doc: Document = document,
+  options: DiffOptions = {},
 ): SideMarks<HTMLPreElement> {
   const left = codeBlock(doc, lang);
   const right = codeBlock(doc, lang);
@@ -584,21 +601,19 @@ export function markCodeSides(
     for (; ahead > 0; ahead--) right.code.append(lineSpan(doc, "", FILLER_LINE_CLASS));
     for (; ahead < 0; ahead++) left.code.append(lineSpan(doc, "", FILLER_LINE_CLASS));
   };
-  for (const { kind, lines } of lineChanges(oldText, newText)) {
-    if (kind === "removed") {
+  for (const run of lineChanges(oldText, newText, options)) {
+    if (run.kind === "removed") {
       changed = true;
-      ahead += lines.length;
-      for (const line of lines) left.code.append(lineSpan(doc, line, DEL_LINE_CLASS));
-    } else if (kind === "added") {
+      ahead += run.old.length;
+      for (const line of run.old) left.code.append(lineSpan(doc, line, DEL_LINE_CLASS));
+    } else if (run.kind === "added") {
       changed = true;
-      ahead -= lines.length;
-      for (const line of lines) right.code.append(lineSpan(doc, line, INS_LINE_CLASS));
+      ahead -= run.new.length;
+      for (const line of run.new) right.code.append(lineSpan(doc, line, INS_LINE_CLASS));
     } else {
       fill();
-      for (const line of lines) {
-        left.code.append(lineSpan(doc, line, null));
-        right.code.append(lineSpan(doc, line, null));
-      }
+      for (const line of run.old) left.code.append(lineSpan(doc, line, null));
+      for (const line of run.new) right.code.append(lineSpan(doc, line, null));
     }
   }
   fill();
