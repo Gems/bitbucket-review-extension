@@ -6,15 +6,13 @@ import { FRONT_MATTER, type Block, type BlockOp, type FrontMatterToken } from ".
 import { FRONT_MATTER_CLASS, renderListItem, renderTokens, type FileRef } from "../markdown/render";
 import { markCodeSides, markTableSides, markWordSides, type SideMarks } from "../markdown/words";
 import { collapseUnchanged, expandAll, isEntireFile } from "./gaps";
-import { buildView, el, listContainer, notesEl, startOf, type ViewInput } from "./views";
+import { wrapForTextWidth } from "./text-width";
+import { buildView, el, listContainer, notesEl, SPLIT_CLASS, SPLIT_VIEW_CLASS, startOf, type ViewInput } from "./views";
+
+export { SPLIT_CLASS, SPLIT_VIEW_CLASS };
 
 /** Bitbucket's diff layout that the rich diff follows (spec R30). */
 export type Layout = "unified" | "split";
-
-/** Class of the side-by-side document. */
-export const SPLIT_CLASS = "brx-sbs";
-/** Class of a view that shows the side-by-side document. */
-export const SPLIT_VIEW_CLASS = "brx-content-sbs";
 
 type ModifiedOp = Extract<BlockOp, { op: "modified" }>;
 type ListOp = Extract<BlockOp, { op: "list" }>;
@@ -164,6 +162,7 @@ export function buildSideBySide(input: ViewInput, doc: Document = document): HTM
       root.append(listRows(op, oldFile, newFile, doc));
     }
   }
+  wrapForTextWidth(root);
   return root;
 }
 

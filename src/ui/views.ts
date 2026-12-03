@@ -5,6 +5,12 @@ import { FRONT_MATTER_CLASS, loadGatedImage, renderListItem, renderTokens, type 
 import { markCodeLines, markTable, markWords, type MarkResult } from "../markdown/words";
 import { collapseUnchanged, ENTIRE_BUTTON_CLASS, expandGap, GAP_BUTTON_CLASS, isEntireFile, setEntireFile, type Expand } from "./gaps";
 import { CHANGE_KINDS, countChanges, goToChange, SHORTCUTS, type ChangeKind, type Direction } from "./navigate";
+import { stepTextWidth, WIDTH_BUTTON_CLASS, widthButtons, wrapForTextWidth } from "./text-width";
+
+/** Class of the side-by-side document. */
+export const SPLIT_CLASS = "brx-sbs";
+/** Class of a view that shows the side-by-side document. */
+export const SPLIT_VIEW_CLASS = "brx-content-sbs";
 
 export type ViewInput = {
   ops: BlockOp[];
@@ -201,11 +207,12 @@ function entireButton(doc: Document): HTMLButtonElement {
 export function buildView(input: ViewInput, doc: Document = document): HTMLElement {
   const view = el(doc, "div", "brx-content");
   const body = documentView(input, doc);
+  wrapForTextWidth(body);
   const counts = countChanges(body);
   const head = el(doc, "div", "brx-banners");
   for (const b of input.banners) head.append(el(doc, "div", "brx-banner", b));
   head.append(summaryEl(doc, counts), el(doc, "div", "brx-banner", COMMENTS_NOTE));
-  head.append(entireButton(doc), navEl(doc, counts.modified + counts.added + counts.removed > 0));
+  head.append(widthButtons(doc), entireButton(doc), navEl(doc, counts.modified + counts.added + counts.removed > 0));
   collapseUnchanged(body);
   view.append(head, body);
   view.addEventListener("click", (event) => {
@@ -214,6 +221,8 @@ export function buildView(input: ViewInput, doc: Document = document): HTMLEleme
     if (gate) loadGatedImage(gate);
     const nav = target?.closest?.<HTMLButtonElement>(".brx-nav-button");
     if (nav) goToChange(doc, nav.dataset["direction"] === "-1" ? -1 : 1, nav);
+    const width = target?.closest?.<HTMLButtonElement>(`.${WIDTH_BUTTON_CLASS}`);
+    if (width) stepTextWidth(view, width.dataset["direction"] === "-1" ? -1 : 1, view.classList.contains(SPLIT_VIEW_CLASS) ? 2 : 1);
     const gapButton = target?.closest?.<HTMLButtonElement>(`.${GAP_BUTTON_CLASS}`);
     const gap = gapButton?.parentElement;
     if (gapButton && gap) expandGap(gap, event.shiftKey ? "all" : ((gapButton.dataset["expand"] ?? "all") as Expand));

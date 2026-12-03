@@ -1,5 +1,9 @@
 # Change log
 
+## 2026-12-03
+
+- **Rich diff** has the buttons **Narrower text** and **Wider text**. Headings, paragraphs, and list items fit in the selected width, and table cells keep to it where they can. Tables, code blocks, and images keep the full width.
+
 ## 2026-12-02
 
 - **Rich diff** follows Bitbucket's setting **Whitespace changes**. While the setting is off, text, tables, and code lines that changed only in whitespace show as unchanged.

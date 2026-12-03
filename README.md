@@ -10,6 +10,8 @@ A browser extension for Chrome, Firefox, and Safari. On Bitbucket Cloud pull-req
 
 In **Rich diff**, the top row shows the number of changed, added, and removed blocks. The buttons **↓** and **↑**, or the keys `e` and `Shift+E`, go to the next and the previous change. Bitbucket's keyboard shortcut dialog lists these keys.
 
+The buttons **Narrower text** and **Wider text** in the same row set the text width: about 70, 85, 100, 120, or 140 characters per line, or the full width. Headings, paragraphs, and list items fit in this width. Tables, code blocks, and images keep the full width. A table cell keeps to the width when its text can wrap. The width applies to all Markdown files and stays after a page reload.
+
 On a non-Latin keyboard layout, Bitbucket's own single-key shortcuts, such as `j`, `k`, and `Shift+A`, work with the same physical keys as on the US layout.
 
 With Bitbucket's setting **Load files → Individually**, the page scrolls to the top of each file you open.
@@ -39,6 +41,7 @@ Where requests go:
 What the extension stores, in its own storage in your browser (`storage.local`). Web pages cannot read this storage.
 
 - `mode`: the selected mode, **Diff** or **Rich diff**.
+- `textWidth`: the selected text width of **Rich diff**.
 - `buildStats`: the durations of the last 20 successful Bitbucket Pipelines runs of each pipeline, with the repository name, the pipeline type and pattern, and the destination branch. A pipeline without a new run for 90 days is removed.
 - `buildIcons`: the build state icons, copied from Bitbucket's build card.
 

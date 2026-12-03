@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { EVICT_MS } from "../src/builds/stats";
-import { loadBuildIcons, loadBuildStats, loadMode, saveBuildIcons, saveBuildSample, saveMode } from "../src/settings";
+import { loadBuildIcons, loadBuildStats, loadMode, loadTextWidth, saveBuildIcons, saveBuildSample, saveMode, saveTextWidth } from "../src/settings";
 
 function fakeStorage(initial: Record<string, unknown> = {}) {
   const data = { ...initial };
@@ -34,6 +34,34 @@ describe("settings (R21)", () => {
   it("starts in Diff mode without extension storage", async () => {
     expect(await loadMode()).toBe("diff");
     expect(() => saveMode("rich")).not.toThrow();
+  });
+});
+
+describe("text width (R41)", () => {
+  afterEach(() => {
+    delete (globalThis as Record<string, unknown>)["chrome"];
+  });
+
+  it("R41: loads the saved width and accepts only steps", async () => {
+    fakeStorage({ textWidth: 100 });
+    expect(await loadTextWidth()).toBe(100);
+    fakeStorage({ textWidth: 90 });
+    expect(await loadTextWidth()).toBeNull();
+  });
+
+  it("R41: saves the width, also full width", async () => {
+    const data = fakeStorage();
+    saveTextWidth(85);
+    await Promise.resolve();
+    expect(data["textWidth"]).toBe(85);
+    saveTextWidth(null);
+    await Promise.resolve();
+    expect(data["textWidth"]).toBeNull();
+  });
+
+  it("R41: gives full width without extension storage", async () => {
+    expect(await loadTextWidth()).toBeNull();
+    expect(() => saveTextWidth(70)).not.toThrow();
   });
 });
 

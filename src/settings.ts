@@ -1,10 +1,11 @@
-// The selected mode, kept after a page reload (spec R21, invariant I7), the
-// build statistics, and the state icons of the build card (build-status-refresh
-// spec B9, BD12, BD14).
+// The selected mode and text width, kept after a page reload (spec R21, R41,
+// invariant I7), the build statistics, and the state icons of the build card
+// (build-status-refresh spec B9, BD12, BD14).
 // The only module that uses an extension API: storage.local, which pages cannot read.
 import { addSample, evict, parseStats, type BuildStats, type Sample, type StatsEntry, type StatsStore } from "./builds/stats";
 import { parseIcons, type IconStore, type Icons } from "./ui/build-block";
 import type { Mode } from "./ui/switch";
+import { parseTextWidth, type TextWidth } from "./ui/text-width";
 
 type StorageArea = {
   get(key: string): Promise<Record<string, unknown>>;
@@ -36,6 +37,23 @@ export async function loadMode(): Promise<Mode> {
 export function saveMode(mode: Mode): void {
   storage()
     ?.set({ [MODE_KEY]: mode })
+    .catch(() => undefined);
+}
+
+const TEXT_WIDTH_KEY = "textWidth";
+
+/** The saved text width of the rich diff (R41); full width when nothing is saved or storage fails. */
+export async function loadTextWidth(): Promise<TextWidth> {
+  try {
+    return parseTextWidth((await storage()?.get(TEXT_WIDTH_KEY))?.[TEXT_WIDTH_KEY]);
+  } catch {
+    return null;
+  }
+}
+
+export function saveTextWidth(width: TextWidth): void {
+  storage()
+    ?.set({ [TEXT_WIDTH_KEY]: width })
     .catch(() => undefined);
 }
 

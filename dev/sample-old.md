@@ -49,3 +49,19 @@ See the [deploy notes](deploy.md) for the old flow.
 
 A reflowed paragraph keeps its words: only the source
 lines break at other places.
+
+## Long text
+
+<h3 align="center">A centered HTML heading</h3>
+
+Each region has its own load balancer, its own database replica, and its own alert rules, so a failure in one region does not reach the other regions. The on-call engineer gets a page only when the second region also fails its health checks for two minutes.
+
+1. Build the image with the release tag from the pipeline, and check that the tag matches the version in the change log before you push it.
+2. Push the image to the registry:
+   ```bash
+   make push REGISTRY=registry.eu-west.example.internal/platform/deployment-service TAG=2026.12.02-rc1 VERIFY=strict
+   ```
+
+| Setting | Description |
+|---|---|
+| `audit.consumer.session-cache.max-idle-connections-per-node` | Number of sessions to the message broker that each node keeps open while no audit events arrive. |

@@ -26,19 +26,24 @@ const ICON_PATHS: Record<Mode, string[]> = {
  */
 const KEPT_EVENTS = ["pointerdown", "pointerup", "mousedown", "mouseup", "click", "keydown", "keyup", "focusin"] as const;
 
-function icon(doc: Document, mode: Mode): SVGSVGElement {
+/** A 16 × 16 icon of stroke paths; styles.css gives the strokes their color and width. */
+export function strokeIcon(doc: Document, paths: string[]): SVGSVGElement {
   const svg = doc.createElementNS(SVG_NS, "svg");
   svg.setAttribute("viewBox", "0 0 16 16");
   svg.setAttribute("width", "16");
   svg.setAttribute("height", "16");
   svg.setAttribute("aria-hidden", "true");
   svg.setAttribute("focusable", "false");
-  for (const d of ICON_PATHS[mode]) {
+  for (const d of paths) {
     const path = doc.createElementNS(SVG_NS, "path");
     path.setAttribute("d", d);
     svg.append(path);
   }
   return svg;
+}
+
+function icon(doc: Document, mode: Mode): SVGSVGElement {
+  return strokeIcon(doc, ICON_PATHS[mode]);
 }
 
 export function createModeSwitch(doc: Document, onSelect: (mode: Mode) => void): ModeSwitch {

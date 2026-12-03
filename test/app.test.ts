@@ -818,6 +818,55 @@ describe("app", () => {
     });
   });
 
+  describe("text width (R41, D53)", () => {
+    const width = () => document.documentElement.style.getPropertyValue("--brx-text-width");
+
+    it("R41: applies the saved width at start and removes it at stop", () => {
+      const { api } = fakeFetcher(routes());
+      const app = createApp({ doc: document, location: PR_PAGE, api, initialTextWidth: 85 });
+      try {
+        expect(width()).toBe("");
+        app.start();
+        expect(width()).toBe("566px");
+      } finally {
+        app.stop();
+      }
+      expect(width()).toBe("");
+    });
+
+    it("R41: saves the width after a click on a width button", async () => {
+      const { api } = fakeFetcher(routes());
+      const saved: unknown[] = [];
+      const app = createApp({ doc: document, location: PR_PAGE, api, initialMode: "rich", saveTextWidth: (w) => saved.push(w) });
+      try {
+        app.start();
+        await vi.waitFor(() => expect(document.querySelector(".brx-view .brx-width-button")).not.toBeNull());
+        document.querySelector<HTMLButtonElement>('.brx-width-button[data-direction="-1"]')?.click();
+        document.querySelector<HTMLButtonElement>('.brx-width-button[data-direction="-1"]')?.click();
+        expect(saved).toEqual([140, 120]);
+        expect(width()).toBe("799px");
+      } finally {
+        app.stop();
+      }
+    });
+
+    it("R41, D50: a newer app keeps its width when the older one stops again", () => {
+      const { api } = fakeFetcher(routes());
+      const older = createApp({ doc: document, location: PR_PAGE, api, initialTextWidth: 70 });
+      const newer = createApp({ doc: document, location: PR_PAGE, api, initialTextWidth: 100 });
+      try {
+        older.start();
+        newer.start();
+        expect(width()).toBe("666px");
+        older.stop();
+        expect(width()).toBe("666px");
+      } finally {
+        older.stop();
+        newer.stop();
+      }
+    });
+  });
+
   describe("file switch with one file at a time (R25)", () => {
     function oneFilePage() {
       // "Load files: Individually": one file wrapper on the page.

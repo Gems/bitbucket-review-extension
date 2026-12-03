@@ -30,6 +30,7 @@ import { createModeSwitch, type Mode } from "./ui/switch";
 import { goToChange, goToEdgeChange, navigationKey, relayedShortcut, SHORTCUT_HELP, type Direction } from "./ui/navigate";
 import { applyLayout, buildRichView } from "./ui/side-by-side";
 import { createStickyHeader } from "./ui/sticky-header";
+import { applyTextWidth, TEXT_WIDTH_EVENT, textWidthOf, type TextWidth } from "./ui/text-width";
 
 /** Debounce delay of DOM observation (spec R11). */
 export const TICK_DELAY_MS = 250;
@@ -61,6 +62,9 @@ export type AppEnv = {
   /** The mode saved before the page loaded (R21). */
   initialMode?: Mode;
   saveMode?: (mode: Mode) => void;
+  /** The text width of the rich diff saved before the page loaded (R41); full width when missing. */
+  initialTextWidth?: TextWidth;
+  saveTextWidth?: (width: TextWidth) => void;
   /** Durations of past Pipelines runs (build-status-refresh B9); memory only when missing. */
   buildStats?: StatsStore;
   /** State icons learned from Bitbucket's build card (build-status-refresh BD14); memory only when missing. */
@@ -83,6 +87,10 @@ export function createApp(env: AppEnv) {
   const stickyHeader = createStickyHeader(env.doc);
   // The mode selected last applies to all Markdown cards (spec R21) and is saved for the next page load.
   let selected: Mode = env.initialMode ?? "diff";
+  // The text width of all rich diff views (R41), saved for the next page load.
+  // `widthSet` is true from start() to stop(): a second stop() must not remove the width of a newer app.
+  let textWidth: TextWidth = env.initialTextWidth ?? null;
+  let widthSet = false;
   let current: PrRef | null = null;
   let failedAt: number | null = null;
   let observer: MutationObserver | null = null;
@@ -502,12 +510,22 @@ export function createApp(env: AppEnv) {
   /** An app of a newer content script has started (R39, D50). */
   const onHandover = () => stop();
 
+  /** A width button of a view changed the text width of the page (R41). */
+  const onTextWidth = () => {
+    textWidth = textWidthOf(env.doc);
+    env.saveTextWidth?.(textWidth);
+  };
+
   function start(): void {
     const win = env.doc.defaultView;
     // First: an older app removes its changes before this app looks at the page.
     env.doc.dispatchEvent(new Event(HANDOVER_EVENT));
     env.doc.addEventListener(HANDOVER_EVENT, onHandover);
     stopped = false;
+    // After the handover: the older app has removed its text width.
+    applyTextWidth(env.doc, textWidth);
+    widthSet = true;
+    env.doc.addEventListener(TEXT_WIDTH_EVENT, onTextWidth);
     const schedule = () => {
       if (timer !== undefined) return;
       timer = setTimeout(() => {
@@ -565,6 +583,9 @@ export function createApp(env: AppEnv) {
     entireModal = null;
     stickyHeader.detach();
     detachAll();
+    env.doc.removeEventListener(TEXT_WIDTH_EVENT, onTextWidth);
+    if (widthSet) applyTextWidth(env.doc, null);
+    widthSet = false;
   }
 
   return { tick, start, stop, controllers, builds };
