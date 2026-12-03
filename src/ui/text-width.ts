@@ -17,6 +17,8 @@ export const TEXT_WIDTH_PROPERTY = "--brx-text-width";
 export const TEXT_WIDTH_EVENT = "brx-text-width";
 
 export const WIDTH_BUTTON_CLASS = "brx-width-button";
+/** On a group of buttons whose view has not rendered: its width buttons stay disabled (R43, D55). */
+export const DISABLED_ATTR = "aria-disabled";
 /** The wrapper of an inline run of a list item (D53). */
 export const LIST_TEXT_CLASS = "brx-li-text";
 /** The wrapper of the content of a table cell (D53). */
@@ -117,7 +119,8 @@ function describeWidth(width: TextWidth): string {
 /** Narrower text is off at the narrowest step, Wider text at full width; the tooltip shows the current width (R41). */
 function syncButton(button: HTMLButtonElement, width: TextWidth): void {
   const narrower = button.dataset["direction"] === "-1";
-  button.disabled = narrower ? width === TEXT_WIDTHS[0] : width === null;
+  // Buttons of a view that has not rendered stay disabled (R43, D55).
+  button.disabled = button.closest(`[${DISABLED_ATTR}="true"]`) !== null || (narrower ? width === TEXT_WIDTHS[0] : width === null);
   button.title = `${button.getAttribute("aria-label") ?? ""} (now: ${describeWidth(width)})`;
 }
 
@@ -130,10 +133,15 @@ export function applyTextWidth(doc: Document, width: TextWidth): void {
   } else {
     root.style.setProperty(TEXT_WIDTH_PROPERTY, `${textWidthPx(width)}px`);
   }
-  for (const button of Array.from(doc.querySelectorAll<HTMLButtonElement>(`.${WIDTH_BUTTON_CLASS}`))) syncButton(button, width);
+  syncWidthButtons(doc, width);
 }
 
-/** The buttons Narrower text and Wider text for the top row of a view (R41). */
+/** Updates the width buttons under `root` to `width`, for example buttons that were not on the page while the width changed. */
+export function syncWidthButtons(root: ParentNode, width: TextWidth): void {
+  for (const button of Array.from(root.querySelectorAll<HTMLButtonElement>(`.${WIDTH_BUTTON_CLASS}`))) syncButton(button, width);
+}
+
+/** The buttons Narrower text and Wider text for the file header of a view (R41, R43). */
 export function widthButtons(doc: Document): HTMLElement {
   const box = doc.createElement("div");
   box.className = "brx-width";

@@ -18,6 +18,7 @@ import {
   wrapForTextWidth,
   type TextWidth,
 } from "../src/ui/text-width";
+import { createViewTools } from "../src/ui/views";
 import { FILE, render } from "./helpers";
 
 const FENCE = "```";
@@ -36,6 +37,13 @@ function wrapped(markdown: string): HTMLElement {
 }
 
 const buttons = (root: ParentNode) => Array.from(root.querySelectorAll<HTMLButtonElement>(`.${WIDTH_BUTTON_CLASS}`));
+
+/** The buttons of `view` in the file header (R43, D55); before the view when it is on the page. */
+function toolsOf(view: Element) {
+  const tools = createViewTools(document, () => view, { entire: true, nav: false, header: true });
+  view.before(tools.root);
+  return tools;
+}
 
 afterEach(() => applyTextWidth(document, null));
 
@@ -288,13 +296,14 @@ describe("text in the middle (R42, D54)", () => {
 });
 
 describe("text width buttons (R41)", () => {
-  it("R41: the top row has Narrower text and Wider text before Entire file", () => {
+  it("R41, R43: the file header has Narrower text and Wider text before Entire file, and the top row has no buttons", () => {
     const v = richView("a\n", "b\n");
-    const row = v.querySelector(".brx-banners") as Element;
-    const group = row.querySelector(".brx-width") as Element;
+    expect(v.querySelector("button")).toBeNull();
+    const { root } = toolsOf(v);
+    const group = root.querySelector(".brx-width") as Element;
     expect(group.nextElementSibling?.classList.contains("brx-entire-button")).toBe(true);
-    expect(buttons(v).map((b) => b.getAttribute("aria-label"))).toEqual(["Narrower text", "Wider text"]);
-    expect(buttons(v).map((b) => [b.disabled, b.title])).toEqual([
+    expect(buttons(root).map((b) => b.getAttribute("aria-label"))).toEqual(["Narrower text", "Wider text"]);
+    expect(buttons(root).map((b) => [b.disabled, b.title])).toEqual([
       [false, "Narrower text (now: full width)"],
       [true, "Wider text (now: full width)"],
     ]);
@@ -303,51 +312,64 @@ describe("text width buttons (R41)", () => {
   it("R41: a new view starts with the width of the page", () => {
     applyTextWidth(document, 70);
     const v = richView("a\n", "b\n");
-    expect(buttons(v).map((b) => [b.disabled, b.title])).toEqual([
+    expect(buttons(toolsOf(v).root).map((b) => [b.disabled, b.title])).toEqual([
       [true, "Narrower text (now: 70 characters per line)"],
       [false, "Wider text (now: 70 characters per line)"],
     ]);
+  });
+
+  it("R43: buttons that were not on the page show the width of the page when they show again", () => {
+    const v = richView("a\n", "b\n");
+    const tools = toolsOf(v);
+    tools.root.remove();
+    applyTextWidth(document, 85);
+    expect(buttons(tools.root)[0]?.title).toBe("Narrower text (now: full width)");
+    tools.sync();
+    expect(buttons(tools.root).map((b) => b.title)).toEqual(["Narrower text (now: 85 characters per line)", "Wider text (now: 85 characters per line)"]);
   });
 
   it("R41: a click sets the width of the page, updates the buttons of all views, and sends the event", () => {
     const a = richView("a\n", "b\n");
     const b = richView("c\n", "d\n");
     document.body.append(a, b);
+    const toolsA = toolsOf(a).root;
+    const toolsB = toolsOf(b).root;
     const events = vi.fn();
     document.addEventListener(TEXT_WIDTH_EVENT, events);
     try {
-      buttons(a)[0]?.click();
+      buttons(toolsA)[0]?.click();
       expect(textWidthOf(document)).toBe(140);
       expect(events).toHaveBeenCalledTimes(1);
-      expect(buttons(b).map((x) => x.title)).toEqual(["Narrower text (now: 140 characters per line)", "Wider text (now: 140 characters per line)"]);
-      expect(buttons(b)[1]?.disabled).toBe(false);
-      buttons(b)[1]?.click();
+      expect(buttons(toolsB).map((x) => x.title)).toEqual(["Narrower text (now: 140 characters per line)", "Wider text (now: 140 characters per line)"]);
+      expect(buttons(toolsB)[1]?.disabled).toBe(false);
+      buttons(toolsB)[1]?.click();
       expect(textWidthOf(document)).toBeNull();
       expect(events).toHaveBeenCalledTimes(2);
     } finally {
       document.removeEventListener(TEXT_WIDTH_EVENT, events);
-      a.remove();
-      b.remove();
+      for (const e of [a, b, toolsA, toolsB]) e.remove();
     }
   });
 
   it("R41: a click skips the steps that the room of the view does not show, also side by side", () => {
     const v = richView("a\n", "b\n");
     document.body.append(v);
+    const tools = toolsOf(v).root;
     const body = v.querySelector(".brx-doc") as HTMLElement;
     const width = vi.spyOn(body, "clientWidth", "get").mockReturnValue(723); // 700 px for text
     try {
-      buttons(v)[0]?.click();
+      buttons(tools)[0]?.click();
       expect(textWidthOf(document)).toBe(100);
       applyTextWidth(document, null);
       applyLayout(v, "split");
       const split = v.querySelector(".brx-doc") as HTMLElement;
       vi.spyOn(split, "clientWidth", "get").mockReturnValue(1442); // a side has 700 px for text
-      buttons(v)[0]?.click();
+      buttons(tools)[0]?.click();
       expect(textWidthOf(document)).toBe(100);
     } finally {
       width.mockRestore();
       v.remove();
+      tools.remove();
     }
   });
 });

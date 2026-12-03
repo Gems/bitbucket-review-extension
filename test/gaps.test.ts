@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { diffMarkdown } from "../src/markdown/blocks";
 import { applyLayout, buildRichView } from "../src/ui/side-by-side";
-import { buildView } from "../src/ui/views";
+import { buildView, createViewTools } from "../src/ui/views";
 
 /** Paragraphs "P0." to "P<n-1>."; the paragraphs with the given numbers end with "changed" in the new text. */
 function texts(n: number, changed: number[]): [string, string] {
@@ -22,6 +22,8 @@ const gaps = (v: Element) =>
   Array.from(v.querySelectorAll(".brx-gap"), (g) => Array.from(g.querySelectorAll<HTMLButtonElement>("button"), (b) => `${b.dataset["expand"]}:${b.textContent}`));
 const click = (el: Element | null | undefined, shiftKey = false) => el?.dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey }));
 const gapButton = (v: Element, gap: number, expand: string) => v.querySelectorAll(".brx-gap")[gap]?.querySelector(`[data-expand="${expand}"]`);
+/** The toggle Entire file of the buttons of `v` in the file header (R43, D55). */
+const toggleOf = (v: Element) => createViewTools(document, () => v, { entire: true, nav: false, header: true }).root.querySelector(".brx-entire-button");
 
 describe("collapsed unchanged blocks (R28)", () => {
   it("shows each change with one unchanged block around it and collapses the rest", () => {
@@ -73,11 +75,13 @@ describe("collapsed unchanged blocks (R28)", () => {
     expect(gaps(v)).toEqual([["all:3 unchanged blocks"]]);
   });
 
-  it("toggles the entire file (R29)", () => {
+  it("toggles the entire file (R29), with the toggle in the file header (R43)", () => {
     const v = view(texts(10, [5]));
-    const toggle = v.querySelector(".brx-entire-button");
+    expect(v.querySelector(".brx-entire-button")).toBeNull();
+    const toggle = toggleOf(v);
     click(toggle);
     expect(toggle?.getAttribute("aria-pressed")).toBe("true");
+    expect(v.hasAttribute("data-brx-entire")).toBe(true);
     expect(gaps(v)).toEqual([]);
     expect(shown(v)).toHaveLength(10);
     click(toggle);
@@ -132,11 +136,12 @@ describe("collapsed unchanged rows side by side (R28, R30)", () => {
 
   it("keeps the entire-file state when the layout changes (R29)", () => {
     const v = richView(texts(10, [5]));
-    click(v.querySelector(".brx-entire-button"));
+    const toggle = toggleOf(v);
+    click(toggle);
     applyLayout(v, "split");
     expect(gaps(v)).toEqual([]);
     expect(rows(v)).toHaveLength(10);
-    click(v.querySelector(".brx-entire-button"));
+    click(toggle);
     expect(rows(v)).toHaveLength(3);
     applyLayout(v, "unified");
     expect(shown(v)).toEqual(["P4.", "P5 changed.", "P6."]);

@@ -272,7 +272,7 @@ describe("app with the setting (R40, D51)", () => {
     // start() adds the submit listener.
     app.start();
     await vi.waitFor(() => expect(modified()).toBe(1));
-    document.querySelector<HTMLButtonElement>(`.brx-view .${ENTIRE_BUTTON_CLASS}`)?.click();
+    document.querySelector<HTMLButtonElement>(`.brx-tools .${ENTIRE_BUTTON_CLASS}`)?.click();
     submit(settingsForm(false));
     await vi.waitFor(() => expect(rendered() && modified() === 0).toBe(true));
     const root = view();

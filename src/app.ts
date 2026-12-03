@@ -3,6 +3,7 @@ import type { Api } from "./bitbucket/api";
 import {
   addShortcutHelp,
   cardsList,
+  changeNavPlace,
   entireFileModal,
   findCard as defaultFindCard,
   hasDiff,
@@ -31,6 +32,7 @@ import { goToChange, goToEdgeChange, navigationKey, relayedShortcut, SHORTCUT_HE
 import { applyLayout, buildRichView } from "./ui/side-by-side";
 import { createStickyHeader } from "./ui/sticky-header";
 import { applyTextWidth, TEXT_WIDTH_EVENT, textWidthOf, type TextWidth } from "./ui/text-width";
+import { CHANGE_NAV_BETWEEN_CLASS, createChangeNav, createViewTools, type ViewTools } from "./ui/views";
 
 /** Debounce delay of DOM observation (spec R11). */
 export const TICK_DELAY_MS = 250;
@@ -46,6 +48,8 @@ export const FILE_SWITCH_START_MS = 1000;
 export const FILE_SETTLE_MS = 150;
 /** The rich view in Bitbucket's modal of "View entire file"; styles.css hides the modal's own diff next to it (R29). */
 export const MODAL_VIEW_CLASS = "brx-modal-view";
+/** The buttons of the rich view in the header of the modal of "View entire file" (spec R43, D55). */
+export const MODAL_TOOLS_CLASS = "brx-modal-tools";
 /**
  * Sent on the document when an app starts. An app that runs already stops and
  * removes its changes: after an extension update, Safari starts the new
@@ -105,7 +109,7 @@ export function createApp(env: AppEnv) {
   let scrolledFile: string | null = null;
   let scrolledTop = 0;
   // The card whose "View entire file" opened Bitbucket's modal in Rich diff mode, and the rich view in that modal (R29).
-  let entireModal: { controller: CardController; box: HTMLElement | null; view: HTMLElement | null } | null = null;
+  let entireModal: { controller: CardController; box: HTMLElement | null; view: HTMLElement | null; tools: ViewTools | null } | null = null;
 
   const logOnce = (key: string, message: string) => {
     if (logged.has(key)) return;
@@ -367,10 +371,40 @@ export function createApp(env: AppEnv) {
     }
     event.preventDefault();
     event.stopPropagation();
-    // A key in the same direction waits for the pending switch; the other key ends the wait.
+    step(direction);
+  }
+
+  /**
+   * One step of `e` or `Shift+E` (spec R24, R33), also from a button ↑ or ↓
+   * of the filter bar (R45): `from` is the button, which keeps the focus.
+   * A step in the same direction waits for the pending switch; the other
+   * direction ends the wait.
+   */
+  function step(direction: Direction, from?: HTMLElement): void {
     if (pendingSwitch?.direction === direction) return;
     pendingSwitch?.end();
-    if (!goToChange(env.doc, direction) && !openModal(env.doc)) switchFile(direction);
+    if (!goToChange(env.doc, direction, from) && !openModal(env.doc)) switchFile(direction, from);
+  }
+
+  /** The buttons ↑ and ↓ of the filter bar (spec R45, D57). They do what the keys do. */
+  const changeNav = createChangeNav(env.doc, (direction, button) => {
+    if (hasDiff(env.doc)) step(direction, button);
+  });
+
+  /**
+   * Puts the buttons ↑ and ↓ into the filter bar of the Files changed tab when
+   * they are not at their place: between Bitbucket's file buttons, or before
+   * the settings button (spec R45, D57). Bitbucket can render the bar again,
+   * so this runs on each DOM change.
+   */
+  function placeChangeNav(): void {
+    const place = !stopped && parsePrPath(env.location.pathname) ? changeNavPlace(env.doc, changeNav) : null;
+    if (!place) {
+      changeNav.remove();
+      return;
+    }
+    if (changeNav.classList.contains(CHANGE_NAV_BETWEEN_CLASS) !== place.between) changeNav.classList.toggle(CHANGE_NAV_BETWEEN_CLASS, place.between);
+    if (changeNav.parentElement !== place.parent || changeNav.nextElementSibling !== place.before) place.before.before(changeNav);
   }
 
   /**
@@ -402,7 +436,7 @@ export function createApp(env: AppEnv) {
    * (no next or previous file, for example at the last file), and after
    * FILE_SWITCH_TIMEOUT_MS.
    */
-  function switchFile(direction: Direction): void {
+  function switchFile(direction: Direction, from?: HTMLElement): void {
     const win = env.doc.defaultView;
     if (!win) return;
     const before = hashFile(env.doc);
@@ -426,7 +460,7 @@ export function createApp(env: AppEnv) {
         const card = readyCard();
         if (!card) return;
         end();
-        goToEdgeChange(env.doc, card.root, direction > 0 ? "first" : "last");
+        goToEdgeChange(env.doc, card.root, direction > 0 ? "first" : "last", !from);
       }, FILE_SETTLE_MS);
     };
     const observer = new MutationObserver(check);
@@ -459,7 +493,7 @@ export function createApp(env: AppEnv) {
     if (!item) return;
     const menu = menuOwner(item, env.doc);
     const controller = menu ? Array.from(controllers.values()).find((c) => c.card.root === menu.card) : undefined;
-    entireModal = controller && controller.mode !== "diff" ? { controller, box: null, view: null } : null;
+    entireModal = controller && controller.mode !== "diff" ? { controller, box: null, view: null, tools: null } : null;
   }
 
   /**
@@ -485,8 +519,17 @@ export function createApp(env: AppEnv) {
       box.append(view);
       entireModal.box = box;
       entireModal.view = view;
+      // The modal always shows the entire file, so its buttons have no toggle (R43, D55).
+      const tools = createViewTools(env.doc, () => view, { entire: false, nav: true, header: false });
+      tools.root.classList.add(MODAL_TOOLS_CLASS);
+      entireModal.tools = tools;
     }
     if (entireModal.box.parentElement !== modal.body) modal.body.append(entireModal.box);
+    const tools = entireModal.tools;
+    if (tools && tools.root.nextElementSibling !== modal.menu) {
+      modal.menu.before(tools.root);
+      tools.sync();
+    }
     const split = modal.sideBySide ?? entireModal.controller.layout === "split";
     if (entireModal.view) applyLayout(entireModal.view, split ? "split" : "unified");
   }
@@ -533,6 +576,12 @@ export function createApp(env: AppEnv) {
         void tick();
       }, TICK_DELAY_MS);
     };
+    // A file switch with "Load files: Individually": the new file gets its switch at once (R11, D58).
+    const runNow = () => {
+      clearTimeout(timer);
+      timer = undefined;
+      void tick();
+    };
     observer = new MutationObserver((records) => {
       // Not debounced: the section must be in Bitbucket's shortcut dialog when it opens.
       if (parsePrPath(env.location.pathname)) {
@@ -542,9 +591,12 @@ export function createApp(env: AppEnv) {
       }
       // Not debounced: Bitbucket's diff must not show in the modal before the rich view.
       fillEntireFileModal();
+      // Not debounced: the buttons must not leave a gap between Bitbucket's file buttons (R45).
+      placeChangeNav();
       // Not debounced: a build card that React renders again must not show before the next frame (build-status-refresh BD21).
       syncBuilds(parsePrPath(env.location.pathname));
-      schedule();
+      if (records.some((r) => r.type === "attributes" && (r.target as Element).matches(SELECTORS.anchor))) runNow();
+      else schedule();
     });
     // The id filter catches a card that Bitbucket reuses for another file.
     observer.observe(env.doc.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["id"] });
@@ -561,6 +613,7 @@ export function createApp(env: AppEnv) {
     env.doc.addEventListener("visibilitychange", onVisibility);
     // Capture phase: the extension reads the settings form before Bitbucket's handler (R40, D51).
     env.doc.addEventListener("submit", onSubmit, true);
+    placeChangeNav();
     void tick();
   }
 
@@ -580,7 +633,9 @@ export function createApp(env: AppEnv) {
     buildBlock.detach();
     observer?.disconnect();
     observer = null;
+    entireModal?.tools?.root.remove();
     entireModal = null;
+    changeNav.remove();
     stickyHeader.detach();
     detachAll();
     env.doc.removeEventListener(TEXT_WIDTH_EVENT, onTextWidth);

@@ -39,9 +39,10 @@
 // removes it when it closes.
 //
 //   section[data-testid="modal-dialog"]
-//     [data-testid="modal-dialog--header"]      h2[data-qa="bk-filepath"], "…" menu
-//       button[data-testid="view-entire-file-dropdown-menu--trigger"]
-//     [data-testid="modal-dialog--scrollable"]  the scrolling region
+//     [data-testid="modal-dialog--header"]      display: flex; justify-content: space-between (2026-12-03)
+//       h1 > ... h2[data-qa="bk-filepath"]      title
+//       button[data-testid="view-entire-file-dropdown-menu--trigger"]   "…" menu, 32 × 32 px
+//     [data-testid="modal-dialog--scrollable"]  the scrolling region; no padding
 //       [data-testid="modal-dialog--body"]
 //         div > div > div > div[role="grid"]    the entire file as one hunk; class "side-by-side" side by side
 //     [data-testid="modal-dialog--footer"]      "Close"
@@ -67,6 +68,11 @@
 //
 // File headers and the file tree are sticky at `top: var(--pr-compact-header-bottom)`;
 // an element between the scroll container and the page content sets that variable inline.
+// Checked on 2026-12-03: a file header has `top: var(--pr-compact-header-bottom, 0)`,
+// z-index 180, `flex-wrap: wrap`, and `min-height: 40px`; a long path wraps it, so
+// its height differs per file. Its right part is "Viewed", the switch of the
+// extension, and [data-qa="bk-file__actions"] with the comment button and the
+// "…" menu: subtle icon buttons of 32 × 32 px (spec R43, D55).
 //
 // Dialog "Global diff view settings" (the settings button at the right end of
 // the filter bar), checked on 2026-12-02 (PR #44 of atlassian/aws-s3-deploy,
@@ -78,6 +84,21 @@
 //                                             "Whitespace changes"; checked while whitespace changes show
 //       button[type="button"]                 Cancel
 //       button[type="submit"]                 Save
+//
+// Right group of the filter bar of the Files changed tab, checked on 2026-12-03
+// (PR #44 of atlassian/aws-s3-deploy, signed out; spec R45, D57):
+//
+//   div                                       display: flex; gap: 8px
+//     div                                     "N of M files viewed" with [data-testid="progress-bar"]
+//     span > h6                               "1 of 2"; only with Load files: Individually
+//     span                                    file buttons; only with Load files: Individually
+//       div[role="presentation"] > button     Previous file: no aria-haspopup, no data-qa, no test id
+//       div[role="presentation"] > button     Next file
+//     button                                  settings (dialog "Global diff view settings")
+//
+// The file buttons and the settings button are 32 × 32 px with a border of 1 px
+// in --ds-border (from ::after), 4 px apart; the extension's buttons ↑ and ↓
+// go between the file buttons, or before the settings button.
 //
 // Keyboard shortcut dialog (Help > Keyboard shortcuts, or ?), checked on 2026-11-25:
 //
@@ -417,6 +438,44 @@ export function prHeader(doc: Document): PrHeader | null {
   return { block, row, tabs, filters: list && progress ? childWith(list, progress) : null };
 }
 
+/** Where the buttons ↑ and ↓ go in the filter bar (spec R45, D57). */
+export type ChangeNavPlace = {
+  parent: Element;
+  /** The element that comes after the buttons. */
+  before: Element;
+  /** True between Bitbucket's buttons Previous file and Next file (Load files: Individually). */
+  between: boolean;
+};
+
+/**
+ * The place of the buttons ↑ and ↓ in the filter bar of the Files changed tab
+ * (spec R45, D57), found by structure, not by text (R10). The right group of
+ * the bar is the first ancestor of the progress bar whose last child is a
+ * button: the settings button. With "Load files: Individually", the group has
+ * an element with two `[role="presentation"]` children around the buttons
+ * Previous file and Next file; the place is between them. Without them, the
+ * place is before the settings button. `own` is the element of the buttons,
+ * which does not count as a child. Null while the tab has no filter bar.
+ */
+export function changeNavPlace(doc: Document, own?: Element): ChangeNavPlace | null {
+  const progress = doc.querySelector(`[role="tabpanel"] ${SELECTORS.progress}`);
+  let part: Element | null = progress;
+  while (part?.parentElement && part.parentElement.lastElementChild?.tagName !== "BUTTON") {
+    if (part.parentElement.matches('[role="tabpanel"]')) return null;
+    part = part.parentElement;
+  }
+  const group = part?.parentElement;
+  const settings = group?.lastElementChild;
+  if (!group || !settings) return null;
+  for (const child of Array.from(group.children)) {
+    const wrappers = Array.from(child.children).filter((e) => e !== own);
+    const fileButtons =
+      wrappers.length === 2 && wrappers.every((w) => w.matches('[role="presentation"]') && w.querySelector("button:not([aria-haspopup])") !== null);
+    if (fileButtons && wrappers[1]) return { parent: child, before: wrappers[1], between: true };
+  }
+  return { parent: group, before: settings, between: false };
+}
+
 /** The top modal dialog on the page, or null. */
 export function openModal(doc: Document): HTMLElement | null {
   const modals = doc.querySelectorAll<HTMLElement>(SELECTORS.modal);
@@ -427,12 +486,13 @@ export function openModal(doc: Document): HTMLElement | null {
  * Bitbucket's open "View entire file" modal (spec R29): its body, and whether
  * its diff is side by side; null while the diff has not loaded.
  */
-export function entireFileModal(doc: Document): { body: HTMLElement; sideBySide: boolean | null } | null {
+export function entireFileModal(doc: Document): { body: HTMLElement; menu: HTMLElement; sideBySide: boolean | null } | null {
   const modal = openModal(doc);
-  const body = modal?.querySelector(SELECTORS.entireFileMenu) ? modal.querySelector<HTMLElement>(SELECTORS.modalBody) : null;
-  if (!body) return null;
+  const menu = modal?.querySelector<HTMLElement>(SELECTORS.entireFileMenu);
+  const body = menu ? modal?.querySelector<HTMLElement>(SELECTORS.modalBody) : null;
+  if (!menu || !body) return null;
   const grid = body.querySelector('[role="grid"]');
-  return { body, sideBySide: grid ? isSideBySideGrid(grid) : null };
+  return { body, menu, sideBySide: grid ? isSideBySideGrid(grid) : null };
 }
 
 /**

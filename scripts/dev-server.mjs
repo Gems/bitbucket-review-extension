@@ -2,6 +2,7 @@
 // structure and fake /!api/2.0 answers. Not part of the extension.
 //   npm run dev            then open http://localhost:5179/ws/repo/pull-requests/1/diff
 //   ?theme=dark            dark theme
+//   ?load=individually     the filter bar has Bitbucket's file buttons, as with Load files: Individually
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -50,7 +51,7 @@ const toggleSplit = (grid, split) => {
     if (!split && cells.length === 2) cells[1].remove();
   }
 };
-const MODAL = '<section role="dialog" aria-modal="true" data-testid="modal-dialog" style="position:fixed;inset:40px 10%;display:flex;flex-direction:column;border:1px solid #888;border-radius:4px;z-index:10">'
+const MODAL = '<section role="dialog" aria-modal="true" data-testid="modal-dialog" style="position:fixed;inset:40px 10%;display:flex;flex-direction:column;border:1px solid #888;border-radius:4px;z-index:510">'
   + '<div data-testid="modal-dialog--header" style="display:flex;justify-content:space-between;padding:12px 16px"><h1 data-testid="modal-dialog--title" style="margin:0;font-size:20px"><span><h2 data-qa="bk-filepath" style="margin:0;font-size:20px">docs/guide.md</h2></span></h1>'
   + '<button data-testid="view-entire-file-dropdown-menu--trigger">…</button></div>'
   + '<div data-testid="modal-dialog--scrollable" style="flex:1;overflow:auto"><div data-testid="modal-dialog--body" style="padding:0 2px"><div><div><div></div></div></div></div></div>'
@@ -94,7 +95,18 @@ document.addEventListener("click", (event) => {
 });
 `;
 
-async function page(theme) {
+// Bitbucket's counter and file buttons in the filter bar, as with Load files: Individually (spec R45).
+const FILE_BUTTONS = `
+const settings = document.querySelector(".filter-right > button:last-child");
+const counter = document.createElement("span");
+counter.innerHTML = "<h6 style='margin:0'>1 of 3</h6>";
+const files = document.createElement("span");
+files.style.display = "flex";
+files.innerHTML = '<div role="presentation" style="margin-right:4px"><button type="button" class="file-button" disabled aria-label="Previous file">&lsaquo;</button></div><div role="presentation"><button type="button" class="file-button" aria-label="Next file">&rsaquo;</button></div>';
+settings.before(counter, files);
+`;
+
+async function page(theme, individually) {
   const fixture = await readFile(join(root, "test/fixtures/bitbucket-pr.html"), "utf8");
   return {
     type: "text/html; charset=utf-8",
@@ -102,10 +114,14 @@ async function page(theme) {
 <link rel="stylesheet" href="/styles.css">
 <style>body{margin:24px;font-family:system-ui;background:${theme === "dark" ? "#1d2125" : "#fff"};color:${theme === "dark" ? "#dee4ea" : "#172b4d"}}
 article{border:1px solid #888;border-radius:4px;margin-bottom:16px}
-[data-qa="bk-file__header"]{display:flex;align-items:center;gap:8px;padding:4px 8px}
+[data-qa="bk-file__header"]{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:4px 8px;position:sticky;top:var(--pr-compact-header-bottom,0);z-index:180;background:${theme === "dark" ? "#22272b" : "#f8f8f8"}}
 [data-qa="bk-file__header"]>div:last-child{margin-left:auto;display:flex;align-items:center}
-[data-qa="bk-file__actions"]{display:flex;align-items:flex-start}</style>
-</head><body>${fixture}<script>${MENU_SCRIPT}</script><script src="/content.js"></script></body></html>`,
+[data-qa="bk-file__actions"]{display:flex;align-items:flex-start}
+.filter-bar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px}
+.filter-menus,.filter-right{display:flex;align-items:center;gap:8px}
+.filter-bar button:not(.brx-nav-button){height:32px;min-width:32px;border:1px solid ${theme === "dark" ? "#454f59" : "#dfe1e6"};border-radius:6px;background:transparent;color:inherit}
+.filter-bar button:disabled{opacity:0.4}</style>
+</head><body>${fixture}<script>${MENU_SCRIPT}</script>${individually ? `<script>${FILE_BUTTONS}</script>` : ""}<script src="/content.js"></script></body></html>`,
   };
 }
 
@@ -117,7 +133,7 @@ createServer(async (req, res) => {
     const result = route
       ? await route()
       : url.pathname.startsWith("/ws/repo/pull-requests/")
-        ? await page(url.searchParams.get("theme") === "dark" ? "dark" : "light")
+        ? await page(url.searchParams.get("theme") === "dark" ? "dark" : "light", url.searchParams.get("load") === "individually")
         : null;
     if (!result) {
       res.writeHead(404).end("not found");

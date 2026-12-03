@@ -12,6 +12,12 @@ export type ModeSwitch = {
   setActive(mode: Mode): void;
 };
 
+/**
+ * The order of the buttons: Rich diff first, next to the buttons at its left
+ * that act on the rich diff (R43), then Diff (spec R5, D22).
+ */
+const MODE_ORDER: Mode[] = ["rich", "diff"];
+
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 /** Stroke paths of the 16 × 16 icons: angle brackets for the diff, a page for the rich diff. */
@@ -21,10 +27,16 @@ const ICON_PATHS: Record<Mode, string[]> = {
 };
 
 /**
- * Bitbucket's file header collapses the file on these events. The switch
- * keeps them, so a click on a switch button does not collapse the file.
+ * Bitbucket's file header collapses the file on these events. The switch and
+ * the buttons of a rich view in the header (R43) keep them, so a click on
+ * one of their buttons does not collapse the file.
  */
 const KEPT_EVENTS = ["pointerdown", "pointerup", "mousedown", "mouseup", "click", "keydown", "keyup", "focusin"] as const;
+
+/** Keeps the events of KEPT_EVENTS inside `root`, so they do not reach Bitbucket's file header. */
+export function keepHeaderEvents(root: HTMLElement): void {
+  for (const type of KEPT_EVENTS) root.addEventListener(type, (event) => event.stopPropagation());
+}
 
 /** A 16 × 16 icon of stroke paths; styles.css gives the strokes their color and width. */
 export function strokeIcon(doc: Document, paths: string[]): SVGSVGElement {
@@ -51,10 +63,10 @@ export function createModeSwitch(doc: Document, onSelect: (mode: Mode) => void):
   root.className = "brx-switch";
   root.setAttribute("role", "group");
   root.setAttribute("aria-label", "Markdown view");
-  for (const type of KEPT_EVENTS) root.addEventListener(type, (event) => event.stopPropagation());
+  keepHeaderEvents(root);
 
   const buttons = new Map<Mode, HTMLButtonElement>();
-  for (const mode of Object.keys(MODE_LABELS) as Mode[]) {
+  for (const mode of MODE_ORDER) {
     const b = doc.createElement("button");
     b.type = "button";
     b.className = "brx-switch-button";

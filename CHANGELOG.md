@@ -2,6 +2,10 @@
 
 ## 2026-12-03
 
+- With **Load files → Individually**, the mode switch of a Markdown file shows at once after a switch to the file, not a quarter of a second later.
+- The mode switch shows **Rich diff** on the left and **Diff** on the right, so **Rich diff** is next to the buttons that act on it.
+- In **Rich diff**, the buttons **Narrower text**, **Wider text**, and **Entire file** are in the file header, next to the mode switch. The header stays at the top while you scroll, so the buttons stay in view. The buttons show at once, also after a switch to another file, and become active when the file has rendered.
+- The buttons for the previous and the next change are in the filter bar, between Bitbucket's buttons for the previous and the next file. They work in **Diff** and in **Rich diff**, as the keys `Shift+E` and `e`, and go on to the next file after the last change.
 - **Rich diff** has the buttons **Narrower text** and **Wider text**. Headings, paragraphs, and list items fit in the selected width, and table cells keep to it where they can. Tables, code blocks, and images keep the full width.
 - With a text width in **Rich diff**, the text is in the middle of the view, with the same space at the left and the right. Wider code blocks, tables, and images grow equally to both sides.
 

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { diffMarkdown } from "../src/markdown/blocks";
 import { nativeChangeRuns } from "../src/bitbucket/dom";
 import { CURRENT_CLASS, CURRENT_ROW_ATTR, goToChange, navigationKey, pickIndex, relayedShortcut } from "../src/ui/navigate";
-import { buildView } from "../src/ui/views";
+import { buildView, createViewTools } from "../src/ui/views";
 import { FILE, texts } from "./helpers";
 
 describe("pickIndex", () => {
@@ -180,6 +180,13 @@ describe("change counts and navigation", () => {
     delete (Element.prototype as Partial<Element>).scrollIntoView;
   });
 
+  /** The buttons of `of` as in the header of the modal of "View entire file", above it (R43, D55). */
+  function toolsOf(of: Element): HTMLElement {
+    const tools = createViewTools(document, () => of, { entire: false, nav: true, header: false });
+    of.before(tools.root);
+    return tools.root;
+  }
+
   it("counts changed, added, and removed blocks and list items (R22)", () => {
     expect(texts(view, ".brx-count")).toEqual(["1 changed", "2 added", "1 removed"]);
     expect(view.querySelector(".brx-count-zero")).toBeNull();
@@ -262,21 +269,24 @@ describe("change counts and navigation", () => {
     const second = goToChange(document, 1);
     expect(document.activeElement).toBe(second);
     expect(first?.hasAttribute("tabindex")).toBe(false);
-    const button = view.querySelector<HTMLButtonElement>('.brx-nav-button[data-direction="1"]') as HTMLButtonElement;
+    const button = toolsOf(view).querySelector<HTMLButtonElement>('.brx-nav-button[data-direction="1"]') as HTMLButtonElement;
     button.focus();
     button.click();
     expect(document.activeElement).toBe(button);
   });
 
-  it("goes to the next change from a button click", () => {
-    view.querySelector<HTMLButtonElement>('.brx-nav-button[data-direction="1"]')?.click();
+  it("goes to the next change from a button click in the modal header (R23, R43)", () => {
+    expect(view.querySelector(".brx-nav-button")).toBeNull();
+    toolsOf(view).querySelector<HTMLButtonElement>('.brx-nav-button[data-direction="1"]')?.click();
     expect(document.querySelector(`.${CURRENT_CLASS}`)?.classList.contains("brx-block-modified")).toBe(true);
   });
 
   it("disables the buttons and dims the counts when nothing changed", () => {
     const same = buildView({ ops: diffMarkdown("Same.\n", "Same.\n"), oldFile: FILE, newFile: FILE, banners: [] });
     expect(texts(same, ".brx-count-zero")).toEqual(["0 changed", "0 added", "0 removed"]);
-    expect(Array.from(same.querySelectorAll<HTMLButtonElement>(".brx-nav-button"), (b) => b.disabled)).toEqual([true, true]);
-    expect(Array.from(same.querySelectorAll(".brx-nav-button"), (b) => b.getAttribute("title"))).toEqual(["Next change (e)", "Previous change (Shift + e)"]);
+    const buttons = Array.from(toolsOf(same).querySelectorAll<HTMLButtonElement>(".brx-nav-button"));
+    expect(buttons.map((b) => b.disabled)).toEqual([true, true]);
+    expect(buttons.map((b) => b.getAttribute("title"))).toEqual(["Next change (e)", "Previous change (Shift + e)"]);
+    expect(Array.from(toolsOf(view).querySelectorAll<HTMLButtonElement>(".brx-nav-button"), (b) => b.disabled)).toEqual([false, false]);
   });
 });

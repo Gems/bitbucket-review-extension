@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp, CONTEXT_RETRY_MS, FILE_SWITCH_START_MS, TICK_DELAY_MS } from "../src/app";
-import { addShortcutHelp, findCard, isSideBySide } from "../src/bitbucket/dom";
+import { addShortcutHelp, changeNavPlace, findCard, isSideBySide } from "../src/bitbucket/dom";
 import { SHORTCUT_HELP } from "../src/ui/navigate";
 import { DIFFSTAT_URL, fakeFetcher, json, MERGE_BASE_URL, PR_URL, prBody, text } from "./fakes";
 import PAGE from "./fixtures/bitbucket-pr.html?raw";
@@ -33,6 +33,23 @@ function routes() {
 
 const PR_PAGE = { pathname: "/ws/repo/pull-requests/7/diff" };
 
+/** The right group of the fixture's filter bar and its settings button (spec R45, D57). */
+const filterRight = () => document.querySelector(".filter-right") as HTMLElement;
+const settingsButton = () => filterRight().lastElementChild as HTMLElement;
+
+/** Bitbucket's counter and file buttons, as with Load files: Individually (checked on 2026-12-03). */
+function addFileButtons(): HTMLElement {
+  const counter = document.createElement("span");
+  counter.innerHTML = "<h6>1 of 3</h6>";
+  const files = document.createElement("span");
+  files.className = "file-buttons";
+  files.innerHTML =
+    '<div role="presentation"><button type="button" disabled><span>Previous</span></button></div>' +
+    '<div role="presentation"><button type="button"><span>Next</span></button></div>';
+  settingsButton().before(counter, files);
+  return files;
+}
+
 describe("dom", () => {
   beforeEach(setupPage);
 
@@ -41,6 +58,18 @@ describe("dom", () => {
     expect(card?.root.getAttribute("data-qa")).toBe("branch-diff-file");
     expect(card?.header.getAttribute("data-qa")).toBe("bk-file__header");
     expect(card?.body.getAttribute("data-qa")).toBe("bk-file__content");
+  });
+
+  it("R45, D57: finds the place of the buttons in the filter bar by structure", () => {
+    expect(changeNavPlace(document)).toEqual({ parent: filterRight(), before: settingsButton(), between: false });
+    const files = addFileButtons();
+    const own = document.createElement("span");
+    files.firstElementChild?.after(own);
+    // The buttons of the extension between the file buttons do not count as a child.
+    expect(changeNavPlace(document, own)).toEqual({ parent: files, before: files.lastElementChild, between: true });
+    expect(changeNavPlace(document)).toEqual({ parent: filterRight(), before: settingsButton(), between: false });
+    document.querySelector(".filter-bar")?.remove();
+    expect(changeNavPlace(document)).toBeNull();
   });
 
   describe("side-by-side state of Bitbucket's diff (R30)", () => {
@@ -326,6 +355,24 @@ describe("app", () => {
       await vi.waitFor(() => expect(document.querySelector(".brx-switch")).toBeNull());
       app.stop();
     });
+
+    it("R11, D58: attaches the controller of the new file at once, before the delay of 250 ms ends", async () => {
+      const { api } = fakeFetcher(routes());
+      const app = createApp({ doc: document, location: PR_PAGE, api });
+      try {
+        app.start();
+        await vi.waitFor(() => expect(app.controllers.has("docs/guide.md")).toBe(true));
+        // No scheduled run is left that could attach the new file.
+        await new Promise((resolve) => setTimeout(resolve, TICK_DELAY_MS * 2));
+        document.getElementById("chg-docs/later.md")?.parentElement?.remove();
+        anchor().id = "chg-docs/later.md";
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect([...app.controllers.keys()]).toEqual(["docs/later.md"]);
+        expect(document.querySelectorAll(".brx-switch")).toHaveLength(1);
+      } finally {
+        app.stop();
+      }
+    });
   });
 
   describe("selected mode (R21)", () => {
@@ -444,6 +491,37 @@ describe("app", () => {
       document.removeEventListener("keypress", record);
       delete (Element.prototype as Partial<Element>).scrollIntoView;
       history.replaceState(null, "", window.location.pathname);
+    });
+
+    it("R45: a click on the button ↓ of the filter bar sends j after the last change, and the button keeps the focus", async () => {
+      const app = await startApp();
+      try {
+        const next = document.querySelector<HTMLButtonElement>('.brx-change-nav [data-direction="1"]') as HTMLButtonElement;
+        next.focus();
+        next.click();
+        expect(keys).toEqual(["j"]);
+        showAppTs(" -+ - ");
+        await vi.waitFor(() => expect(marked()).toEqual(["-1", "+2"]));
+        expect(document.activeElement).toBe(next);
+        // In the new file, the next click goes to its next change.
+        next.click();
+        expect(marked()).toEqual(["-4"]);
+        expect(document.activeElement).toBe(next);
+      } finally {
+        app.stop();
+      }
+    });
+
+    it("R45: a click on the button ↑ of the filter bar sends k before the first change", async () => {
+      const app = await startApp();
+      try {
+        document.querySelector<HTMLButtonElement>('.brx-change-nav [data-direction="-1"]')?.click();
+        expect(keys).toEqual(["k"]);
+        showAppTs(" -+ - ");
+        await vi.waitFor(() => expect(marked()).toEqual(["-4"]));
+      } finally {
+        app.stop();
+      }
     });
 
     it("sends j after the last change and goes to the first change of the next file", async () => {
@@ -591,6 +669,71 @@ describe("app", () => {
     } finally {
       app.stop();
     }
+  });
+
+  describe("change buttons in the filter bar (R45, D57)", () => {
+    const nav = () => document.querySelector<HTMLElement>(".brx-change-nav");
+    const labels = () => Array.from(nav()?.querySelectorAll("button") ?? [], (b) => b.getAttribute("aria-label"));
+
+    it("R45: puts ↑ and ↓ before the settings button in Diff mode, between the file buttons, and back after a new render; stop() removes them", async () => {
+      const { api } = fakeFetcher(routes());
+      const app = createApp({ doc: document, location: PR_PAGE, api });
+      app.start();
+      try {
+        await vi.waitFor(() => expect(nav()).not.toBeNull());
+        expect(nav()?.nextElementSibling).toBe(settingsButton());
+        expect(nav()?.classList.contains("brx-change-nav-between")).toBe(false);
+        expect(labels()).toEqual(["Previous change", "Next change"]);
+        expect(Array.from(nav()?.querySelectorAll("button") ?? [], (b) => b.title)).toEqual(["Previous change (Shift + e)", "Next change (e)"]);
+        // Load files: Individually.
+        const files = addFileButtons();
+        await vi.waitFor(() => expect(nav()?.parentElement).toBe(files));
+        expect(Array.from(files.children, (c) => c.className || c.getAttribute("role"))).toEqual(["presentation", "brx-change-nav brx-change-nav-between", "presentation"]);
+        // Bitbucket renders the right group again, without the buttons.
+        const copy = filterRight().cloneNode(true) as HTMLElement;
+        copy.querySelector(".brx-change-nav")?.remove();
+        filterRight().replaceWith(copy);
+        await vi.waitFor(() => expect(copy.querySelector(".file-buttons > .brx-change-nav")).not.toBeNull());
+        expect(document.querySelectorAll(".brx-change-nav")).toHaveLength(1);
+      } finally {
+        app.stop();
+      }
+      expect(nav()).toBeNull();
+    });
+
+    it("R45: has no buttons outside a PR page", () => {
+      const { api } = fakeFetcher(routes());
+      const app = createApp({ doc: document, location: { pathname: "/ws/repo/src/main/" }, api });
+      app.start();
+      try {
+        expect(nav()).toBeNull();
+      } finally {
+        app.stop();
+      }
+    });
+
+    it("R45, D57: the buttons are 32 × 32 px with a border of 1 px, as Bitbucket's file buttons", async () => {
+      const style = document.createElement("style");
+      style.textContent = STYLES;
+      document.head.append(style);
+      const { api } = fakeFetcher(routes());
+      const app = createApp({ doc: document, location: PR_PAGE, api });
+      app.start();
+      try {
+        await vi.waitFor(() => expect(nav()).not.toBeNull());
+        for (const b of Array.from(nav()?.querySelectorAll("button") ?? [])) {
+          const s = getComputedStyle(b);
+          expect([s.width, s.height, s.borderTopWidth, s.borderTopStyle, s.boxSizing]).toEqual(["32px", "32px", "1px", "solid", "border-box"]);
+        }
+        expect(getComputedStyle(nav() as HTMLElement).marginRight).toBe("0px");
+        addFileButtons();
+        await vi.waitFor(() => expect(nav()?.classList.contains("brx-change-nav-between")).toBe(true));
+        expect(getComputedStyle(nav() as HTMLElement).marginRight).toBe("4px");
+      } finally {
+        app.stop();
+        style.remove();
+      }
+    });
   });
 
   describe("Bitbucket's shortcuts on a non-Latin layout (R37, D48)", () => {
@@ -755,7 +898,12 @@ describe("app", () => {
         const view = modalBody().querySelector(".brx-modal-view") as HTMLElement;
         expect(view.querySelectorAll(".brx-gap, .brx-collapsed")).toHaveLength(0);
         expect(view.querySelector(".brx-block-modified ins")?.textContent).toBe("changed");
-        expect(getComputedStyle(view.querySelector(".brx-entire-button") as Element).display).toBe("none");
+        // R43, D55: the buttons are in the modal header, before its "…" menu, without the toggle Entire file.
+        const menuButton = opened.at(-1)?.querySelector('[data-testid="view-entire-file-dropdown-menu--trigger"]');
+        const tools = menuButton?.previousElementSibling;
+        expect(tools?.classList.contains("brx-modal-tools")).toBe(true);
+        expect(Array.from(tools?.querySelectorAll("button") ?? [], (b) => b.getAttribute("aria-label"))).toEqual(["Narrower text", "Wider text", "Next change", "Previous change"]);
+        expect(view.querySelector("button")).toBeNull();
         // Bitbucket's diff in the modal is hidden; the card keeps its view with the changes and their context.
         expect(getComputedStyle(modalBody().firstElementChild as Element).display).toBe("none");
         expect(getComputedStyle(view).display).not.toBe("none");
@@ -771,6 +919,7 @@ describe("app", () => {
         // Bitbucket renders the modal body again without the view.
         view.remove();
         await vi.waitFor(() => expect(view.parentElement).toBe(modalBody()));
+        expect(opened.at(-1)?.querySelectorAll(".brx-tools")).toHaveLength(1);
 
         // After the modal has closed, another modal keeps Bitbucket's diff.
         opened.at(-1)?.remove();
@@ -792,6 +941,22 @@ describe("app", () => {
         item.click();
         await vi.waitFor(() => expect(opened.at(-1)?.isConnected).toBe(true));
         await vi.waitFor(() => expect(modalBody().querySelector(".brx-modal-view .brx-doc")).not.toBeNull());
+      } finally {
+        cleanup();
+      }
+    });
+
+    it("R43: the file header has the buttons in Rich diff mode, and stop() removes them from the header and the modal", async () => {
+      const { app, item, opened, cleanup } = await setup();
+      try {
+        const header = document.querySelector('[data-qa="bk-file__header"]') as HTMLElement;
+        expect(header.querySelector(".brx-tools")).toBeNull();
+        document.querySelector<HTMLButtonElement>('.brx-switch-button[data-mode="rich"]')?.click();
+        await vi.waitFor(() => expect(header.querySelector(".brx-tools + .brx-switch")).not.toBeNull());
+        item.click();
+        await vi.waitFor(() => expect(opened.at(-1)?.querySelector(".brx-modal-tools")).not.toBeNull());
+        app.stop();
+        expect(document.querySelector(".brx-tools")).toBeNull();
       } finally {
         cleanup();
       }
@@ -840,7 +1005,7 @@ describe("app", () => {
       const app = createApp({ doc: document, location: PR_PAGE, api, initialMode: "rich", saveTextWidth: (w) => saved.push(w) });
       try {
         app.start();
-        await vi.waitFor(() => expect(document.querySelector(".brx-view .brx-width-button")).not.toBeNull());
+        await vi.waitFor(() => expect(document.querySelector('[data-qa="bk-file__header"] .brx-tools .brx-width-button')).not.toBeNull());
         document.querySelector<HTMLButtonElement>('.brx-width-button[data-direction="-1"]')?.click();
         document.querySelector<HTMLButtonElement>('.brx-width-button[data-direction="-1"]')?.click();
         expect(saved).toEqual([140, 120]);

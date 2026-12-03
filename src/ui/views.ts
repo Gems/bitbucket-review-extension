@@ -5,7 +5,8 @@ import { FRONT_MATTER_CLASS, loadGatedImage, renderListItem, renderTokens, type 
 import { markCodeLines, markTable, markWords, type MarkResult } from "../markdown/words";
 import { collapseUnchanged, ENTIRE_BUTTON_CLASS, expandGap, GAP_BUTTON_CLASS, isEntireFile, setEntireFile, type Expand } from "./gaps";
 import { CHANGE_KINDS, countChanges, goToChange, SHORTCUTS, type ChangeKind, type Direction } from "./navigate";
-import { stepTextWidth, WIDTH_BUTTON_CLASS, widthButtons, wrapForTextWidth } from "./text-width";
+import { keepHeaderEvents, strokeIcon } from "./switch";
+import { DISABLED_ATTR, stepTextWidth, syncWidthButtons, textWidthOf, WIDTH_BUTTON_CLASS, widthButtons, wrapForTextWidth } from "./text-width";
 
 /** Class of the side-by-side document. */
 export const SPLIT_CLASS = "brx-sbs";
@@ -26,11 +27,21 @@ export const COMMENTS_NOTE = "Inline comments are visible only in Diff mode.";
 
 const KIND_LABELS: Record<ChangeKind, string> = { modified: "changed", added: "added", removed: "removed" };
 
-/** Navigation buttons: next change first, as the user asked (↓↑). */
-export const NAV_BUTTONS: Array<{ direction: Direction; text: string; label: string; keys: string[] }> = [
-  { direction: 1, text: "↓", label: "Next change", keys: SHORTCUTS.next },
-  { direction: -1, text: "↑", label: "Previous change", keys: SHORTCUTS.previous },
+/** Navigation buttons: next change first in the modal (↓↑); the filter bar shows them the other way round (R45). The icons are arrows down and up (D55, D57). */
+export const NAV_BUTTONS: Array<{ direction: Direction; label: string; keys: string[]; paths: string[] }> = [
+  { direction: 1, label: "Next change", keys: SHORTCUTS.next, paths: ["M8 2.5v11", "M3.75 9.25 8 13.5l4.25-4.25"] },
+  { direction: -1, label: "Previous change", keys: SHORTCUTS.previous, paths: ["M8 13.5v-11", "M3.75 6.75 8 2.5l4.25 4.25"] },
 ];
+
+/** The icon of Entire file: two chevrons away from a dashed line (D55). */
+const ENTIRE_ICON = ["M5 4.75 8 1.75l3 3", "M5 11.25 8 14.25l3-3", "M3 8h1.5", "M7.25 8h1.5", "M11.5 8h1.5"];
+
+/** The buttons of a rich view in Bitbucket's file header (spec R43, D55). */
+export const TOOLS_CLASS = "brx-tools";
+/** The buttons ↑ and ↓ in Bitbucket's filter bar (spec R45, D57). */
+export const CHANGE_NAV_CLASS = "brx-change-nav";
+/** On the buttons ↑ and ↓ while they are between Bitbucket's file buttons (D57). */
+export const CHANGE_NAV_BETWEEN_CLASS = "brx-change-nav-between";
 
 export function el<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, className?: string, text?: string) {
   const e = doc.createElement(tag);
@@ -179,31 +190,112 @@ function summaryEl(doc: Document, counts: Record<ChangeKind, number>): HTMLEleme
   return box;
 }
 
-/** Buttons that go to the next and the previous change (spec R23). */
-function navEl(doc: Document, enabled: boolean): HTMLElement {
-  const box = el(doc, "div", "brx-nav");
-  for (const { direction, text, label, keys } of NAV_BUTTONS) {
-    const b = el(doc, "button", "brx-nav-button", text);
+/** Buttons that go to the next and the previous change (spec R23), in the order of `buttons`. */
+function navEl<K extends "div" | "span">(doc: Document, tag: K, className: string, buttons = NAV_BUTTONS): HTMLElementTagNameMap[K] {
+  const box = el(doc, tag, className);
+  for (const { direction, label, keys, paths } of buttons) {
+    const b = el(doc, "button", "brx-nav-button");
     b.type = "button";
     b.dataset["direction"] = String(direction);
     b.title = `${label} (${keys.join(" + ")})`;
     b.setAttribute("aria-label", label);
-    b.disabled = !enabled;
+    b.append(strokeIcon(doc, paths));
     box.append(b);
   }
   return box;
 }
 
+/**
+ * The buttons ↑ and ↓ of Bitbucket's filter bar (spec R45, D57): previous
+ * change first, so that the order is ←, ↑, ↓, → with Bitbucket's file buttons.
+ * A click calls `onStep` with its direction and its button.
+ */
+export function createChangeNav(doc: Document, onStep: (direction: Direction, button: HTMLButtonElement) => void): HTMLElement {
+  const box = navEl(doc, "span", CHANGE_NAV_CLASS, [...NAV_BUTTONS].reverse());
+  box.setAttribute("role", "group");
+  box.setAttribute("aria-label", "Change navigation");
+  box.addEventListener("click", (event) => {
+    const button = (event.target as Element | null)?.closest<HTMLButtonElement>(".brx-nav-button");
+    if (button) onStep(button.dataset["direction"] === "-1" ? -1 : 1, button);
+  });
+  return box;
+}
+
 /** Toggle between only the changes with their context and the entire file (spec R28, R29). */
 function entireButton(doc: Document): HTMLButtonElement {
-  const b = el(doc, "button", ENTIRE_BUTTON_CLASS, "Entire file");
+  const b = el(doc, "button", ENTIRE_BUTTON_CLASS);
   b.type = "button";
   b.title = "Show the entire file, or only the changes";
+  b.setAttribute("aria-label", "Entire file");
   b.setAttribute("aria-pressed", "false");
+  b.append(strokeIcon(doc, ENTIRE_ICON));
   return b;
 }
 
-/** Builds the rich diff view of one file: the changes with their context; runs of unchanged blocks are collapsed. */
+export type ViewTools = {
+  root: HTMLElement;
+  /** Shows the state of the view: the width, the entire-file state, and whether it has changes. */
+  sync(): void;
+};
+
+/**
+ * The buttons of a rich view for Bitbucket's file header (spec R43, D55):
+ * Narrower text and Wider text (R41), Entire file (R29) when `entire` is
+ * true, and next and previous change (R23) when `nav` is true: only in the
+ * modal of "View entire file", which covers the filter bar of R45. They act
+ * on the view that `view` gives. In a file header, `header` keeps the events
+ * that collapse the file; the modal has no such header.
+ */
+export function createViewTools(
+  doc: Document,
+  view: () => Element | null,
+  options: { entire: boolean; nav: boolean; header: boolean },
+): ViewTools {
+  const root = el(doc, "div", TOOLS_CLASS);
+  root.setAttribute("role", "group");
+  root.setAttribute("aria-label", "Rich diff");
+  if (options.header) keepHeaderEvents(root);
+  const toggle = options.entire ? entireButton(doc) : null;
+  root.append(widthButtons(doc), ...(toggle ? [toggle] : []), ...(options.nav ? [navEl(doc, "div", "brx-nav")] : []));
+
+  const sync = () => {
+    const current = view();
+    // Without a rendered view (loading, error), all buttons are disabled (R43, D55).
+    if (current) root.removeAttribute(DISABLED_ATTR);
+    else root.setAttribute(DISABLED_ATTR, "true");
+    syncWidthButtons(root, textWidthOf(doc));
+    if (toggle) {
+      toggle.disabled = current === null;
+      toggle.setAttribute("aria-pressed", String(current !== null && isEntireFile(current)));
+    }
+    const body = current?.querySelector(":scope > .brx-doc");
+    const counts = body ? countChanges(body) : null;
+    const enabled = counts !== null && counts.modified + counts.added + counts.removed > 0;
+    for (const b of Array.from(root.querySelectorAll<HTMLButtonElement>(".brx-nav-button"))) b.disabled = !enabled;
+  };
+
+  root.addEventListener("click", (event) => {
+    const target = event.target as Element | null;
+    const current = view();
+    if (!target || !current) return;
+    const nav = target.closest<HTMLButtonElement>(".brx-nav-button");
+    if (nav) goToChange(doc, nav.dataset["direction"] === "-1" ? -1 : 1, nav);
+    const width = target.closest<HTMLButtonElement>(`.${WIDTH_BUTTON_CLASS}`);
+    if (width) stepTextWidth(current, width.dataset["direction"] === "-1" ? -1 : 1, current.classList.contains(SPLIT_VIEW_CLASS) ? 2 : 1);
+    if (target.closest(`.${ENTIRE_BUTTON_CLASS}`)) {
+      setEntireFile(current, !isEntireFile(current));
+      sync();
+    }
+  });
+  sync();
+  return { root, sync };
+}
+
+/**
+ * Builds the rich diff view of one file: the changes with their context; runs
+ * of unchanged blocks are collapsed. The top row has the notes and the counts;
+ * the buttons are in the file header (createViewTools, R43).
+ */
 export function buildView(input: ViewInput, doc: Document = document): HTMLElement {
   const view = el(doc, "div", "brx-content");
   const body = documentView(input, doc);
@@ -212,21 +304,15 @@ export function buildView(input: ViewInput, doc: Document = document): HTMLEleme
   const head = el(doc, "div", "brx-banners");
   for (const b of input.banners) head.append(el(doc, "div", "brx-banner", b));
   head.append(summaryEl(doc, counts), el(doc, "div", "brx-banner", COMMENTS_NOTE));
-  head.append(widthButtons(doc), entireButton(doc), navEl(doc, counts.modified + counts.added + counts.removed > 0));
   collapseUnchanged(body);
   view.append(head, body);
   view.addEventListener("click", (event) => {
     const target = event.target as Element | null;
     const gate = target?.closest?.(".brx-img-gate-button")?.closest(".brx-img-gate");
     if (gate) loadGatedImage(gate);
-    const nav = target?.closest?.<HTMLButtonElement>(".brx-nav-button");
-    if (nav) goToChange(doc, nav.dataset["direction"] === "-1" ? -1 : 1, nav);
-    const width = target?.closest?.<HTMLButtonElement>(`.${WIDTH_BUTTON_CLASS}`);
-    if (width) stepTextWidth(view, width.dataset["direction"] === "-1" ? -1 : 1, view.classList.contains(SPLIT_VIEW_CLASS) ? 2 : 1);
     const gapButton = target?.closest?.<HTMLButtonElement>(`.${GAP_BUTTON_CLASS}`);
     const gap = gapButton?.parentElement;
     if (gapButton && gap) expandGap(gap, event.shiftKey ? "all" : ((gapButton.dataset["expand"] ?? "all") as Expand));
-    if (target?.closest?.(`.${ENTIRE_BUTTON_CLASS}`)) setEntireFile(view, !isEntireFile(view));
   });
   return view;
 }

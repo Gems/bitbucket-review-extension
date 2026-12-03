@@ -84,11 +84,15 @@ function goTo(root: ParentNode, target: Change, focus: boolean): HTMLElement {
   return anchor;
 }
 
-/** Goes to the first or the last change inside `root`, for example a file card (spec R33). Null when it has none. */
-export function goToEdgeChange(doc: Document, root: Element, edge: "first" | "last"): HTMLElement | null {
+/**
+ * Goes to the first or the last change inside `root`, for example a file card
+ * (spec R33). Null when it has none. `focus` is false when a button started
+ * the step: the button keeps the focus (D35, R45).
+ */
+export function goToEdgeChange(doc: Document, root: Element, edge: "first" | "last", focus = true): HTMLElement | null {
   const changes = allChanges(root);
   const target = edge === "first" ? changes[0] : changes[changes.length - 1];
-  return target ? goTo(doc, target, true) : null;
+  return target ? goTo(doc, target, focus) : null;
 }
 
 /**

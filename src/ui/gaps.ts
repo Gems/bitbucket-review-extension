@@ -14,6 +14,8 @@ export const GAP_CLASS = "brx-gap";
 export const GAP_BUTTON_CLASS = "brx-gap-button";
 export const COLLAPSED_CLASS = "brx-collapsed";
 export const ENTIRE_BUTTON_CLASS = "brx-entire-button";
+/** On a rich view while it shows the entire file (spec R29, D55). */
+export const ENTIRE_ATTR = "data-brx-entire";
 
 export type Expand = "down" | "up" | "all";
 
@@ -119,14 +121,14 @@ export function expandGap(gap: HTMLElement, expand: Expand): void {
 
 /** True when the rich view shows the entire file. */
 export function isEntireFile(view: Element): boolean {
-  return view.querySelector(`.${ENTIRE_BUTTON_CLASS}`)?.getAttribute("aria-pressed") === "true";
+  return view.hasAttribute(ENTIRE_ATTR);
 }
 
-/** Shows the entire file, or only the changes with their context (spec R29). */
+/** Shows the entire file, or only the changes with their context (spec R29). The toggle in the file header shows the state (R43). */
 export function setEntireFile(view: Element, entire: boolean): void {
   const doc = view.querySelector(".brx-doc");
   if (!doc) return;
   if (entire) expandAll(doc);
   else collapseUnchanged(doc);
-  view.querySelector(`.${ENTIRE_BUTTON_CLASS}`)?.setAttribute("aria-pressed", String(entire));
+  view.toggleAttribute(ENTIRE_ATTR, entire);
 }

@@ -5,6 +5,7 @@ import { hasDiffLines, type Card } from "../bitbucket/dom";
 import { isEntireFile, setEntireFile } from "./gaps";
 import { applyLayout, copyRichView, type Layout } from "./side-by-side";
 import type { Mode, ModeSwitch } from "./switch";
+import { createViewTools, type ViewTools } from "./views";
 
 /** Hides the whole diff body; used only when the diff lines are not found. */
 export const HIDDEN_BODY_CLASS = "brx-body-hidden";
@@ -50,6 +51,8 @@ export class CardController {
   /** The entire-file state of a view that is built again (spec R29). */
   private entire = false;
   private readonly view: HTMLElement;
+  /** The buttons of the rich view in the file header, before the switch (spec R43, D55). */
+  private readonly tools: ViewTools;
   private readonly bodyHadClass: boolean;
 
   constructor(
@@ -61,6 +64,7 @@ export class CardController {
     // The view is in the card only in Rich diff mode (invariant I1).
     this.view = card.root.ownerDocument.createElement("div");
     this.view.className = "brx-view";
+    this.tools = createViewTools(card.root.ownerDocument, () => (this.cached instanceof Element ? this.cached : null), { entire: true, nav: false, header: true });
     // Between the "Viewed" checkbox and the comment button (D22).
     if (card.actions) card.actions.prepend(modeSwitch.root);
     else card.header.append(modeSwitch.root);
@@ -85,6 +89,8 @@ export class CardController {
       this.card.body.classList.add(hasDiffLines(this.card.body) ? HIDDEN_DIFF_CLASS : HIDDEN_BODY_CLASS);
     }
     if (!this.view.isConnected) this.card.body.after(this.view);
+    // At once, also on a file switch: disabled until the view has rendered (R43, D55).
+    this.showTools();
 
     if (this.cached) {
       this.view.replaceChildren(this.cached);
@@ -101,6 +107,7 @@ export class CardController {
       applyLayout(node, this.layout);
       this.cached = node;
       this.view.replaceChildren(node);
+      this.tools.sync();
     } catch (err) {
       if (id !== this.requestId || controller.signal.aborted) return;
       const { text, retry } = describeError(err);
@@ -153,7 +160,17 @@ export class CardController {
     this.modeSwitch.root.remove();
   }
 
+  /**
+   * Puts the buttons before the switch, so the switch keeps its place when they
+   * show (R43, D55). They are disabled while the card has no rendered view.
+   */
+  private showTools(): void {
+    if (this.tools.root.nextElementSibling !== this.modeSwitch.root) this.modeSwitch.root.before(this.tools.root);
+    this.tools.sync();
+  }
+
   private showDiff(): void {
+    this.tools.root.remove();
     this.card.body.classList.remove(HIDDEN_BODY_CLASS, HIDDEN_DIFF_CLASS);
     if (!this.bodyHadClass && this.card.body.classList.length === 0) this.card.body.removeAttribute("class");
     this.view.replaceChildren();

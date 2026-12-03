@@ -4,13 +4,15 @@
   <img src="icons/icon-256.png" alt="" width="96" height="96">
 </p>
 
-A browser extension for Chrome, Firefox, and Safari. On Bitbucket Cloud pull-request pages, it adds two icon buttons to the header of each changed Markdown file, next to **Viewed**: **Diff** shows Bitbucket's diff, and **Rich diff** shows the rendered file with the changes marked. In a changed paragraph, only the changed words are highlighted. The selected mode applies to all Markdown files and stays after a page reload.
+A browser extension for Chrome, Firefox, and Safari. On Bitbucket Cloud pull-request pages, it adds two icon buttons to the header of each changed Markdown file, next to **Viewed**: **Rich diff** shows the rendered file with the changes marked, and **Diff** shows Bitbucket's diff. In a changed paragraph, only the changed words are highlighted. The selected mode applies to all Markdown files and stays after a page reload.
 
 **Rich diff** follows Bitbucket's setting **Whitespace changes** (the gear button in the filter bar, group **Show**). While the setting is off, blocks, table rows, and code lines that changed only in whitespace show as unchanged, for example a reflowed paragraph or a reindented code line. A new value applies when you save the setting.
 
-In **Rich diff**, the top row shows the number of changed, added, and removed blocks. The buttons **↓** and **↑**, or the keys `e` and `Shift+E`, go to the next and the previous change. Bitbucket's keyboard shortcut dialog lists these keys.
+In **Rich diff**, the file header has more buttons next to **Rich diff** and **Diff**: **Narrower text**, **Wider text**, and **Entire file**. Bitbucket keeps the file header at the top while you scroll through the file, so these buttons stay in view. They show at once, also after a switch to another file, and become active when the file has rendered. The top row of the rendered file shows the number of changed, added, and removed blocks. **Entire file** shows the whole file, or only the changes with their context.
 
-The buttons **Narrower text** and **Wider text** in the same row set the text width: about 70, 85, 100, 120, or 140 characters per line, or the full width. Headings, paragraphs, and list items fit in this width. Tables, code blocks, and images keep the full width. A table cell keeps to the width when its text can wrap. On a wide screen, the text is in the middle of the view, with the same space at the left and the right. A code block, a table, or an image that is wider than the text grows equally to both sides. The width applies to all Markdown files and stays after a page reload.
+The buttons **↑** and **↓** in the filter bar, or the keys `Shift+E` and `e`, go to the previous and the next change, in **Diff** and in **Rich diff**. After the last change of a file, they go on to the next file. With **Load files → Individually**, the buttons are between Bitbucket's buttons for the previous and the next file. Bitbucket's keyboard shortcut dialog lists the keys.
+
+The buttons **Narrower text** and **Wider text** set the text width: about 70, 85, 100, 120, or 140 characters per line, or the full width. Headings, paragraphs, and list items fit in this width. Tables, code blocks, and images keep the full width. A table cell keeps to the width when its text can wrap. On a wide screen, the text is in the middle of the view, with the same space at the left and the right. A code block, a table, or an image that is wider than the text grows equally to both sides. The width applies to all Markdown files and stays after a page reload.
 
 On a non-Latin keyboard layout, Bitbucket's own single-key shortcuts, such as `j`, `k`, and `Shift+A`, work with the same physical keys as on the US layout.
 
