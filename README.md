@@ -16,6 +16,8 @@ The buttons **Narrower text** and **Wider text** set the text width: about 70, 8
 
 On a non-Latin keyboard layout, Bitbucket's own single-key shortcuts, such as `j`, `k`, and `Shift+A`, work with the same physical keys as on the US layout.
 
+When Bitbucket's `j` and `k`, `e` and `Shift+E`, or the buttons ↑ and ↓, go to another file, the file tree scrolls by the smallest distance that shows the entry of that file and the next three files in the same direction, fewer at the end of the list. A tree that you scroll by hand stays where it is until a key goes to another file.
+
 With Bitbucket's setting **Load files → Individually**, the page scrolls to the top of each file you open.
 
 On the **Overview** tab, the build block stays current: Bitbucket's own block shows the state from the page load only. The extension checks the build statuses around the expected end of each Bitbucket Pipelines run, from the durations of earlier runs of the same pipeline, and then less often. Checks run only while the browser tab is visible and the Overview tab shows. The times in the block count up live (every 5 seconds, then by the minute, and so on), and a row whose build still runs has a small blue ring: it fills up from one check to the next, its tooltip tells when the last check ran and when the next one comes, and a click on it checks at once.

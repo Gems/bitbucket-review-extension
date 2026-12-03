@@ -2,6 +2,7 @@
 import type { Api } from "./bitbucket/api";
 import {
   addShortcutHelp,
+  cardFile,
   cardsList,
   changeNavPlace,
   entireFileModal,
@@ -28,7 +29,16 @@ import { ContextStore, filePath, isMarkdownPath, type MdFile, type PrContext } f
 import { WhitespaceSetting } from "./review/whitespace";
 import { CardController, ForkError, LfsError } from "./ui/controller";
 import { createModeSwitch, type Mode } from "./ui/switch";
-import { goToChange, goToEdgeChange, navigationKey, relayedShortcut, SHORTCUT_HELP, type Direction } from "./ui/navigate";
+import {
+  goToChange,
+  goToEdgeChange,
+  fileSwitchKey,
+  navigationKey,
+  relayedShortcut,
+  SHORTCUT_HELP,
+  showInTree,
+  type Direction,
+} from "./ui/navigate";
 import { applyLayout, buildRichView } from "./ui/side-by-side";
 import { createStickyHeader } from "./ui/sticky-header";
 import { applyTextWidth, TEXT_WIDTH_EVENT, textWidthOf, type TextWidth } from "./ui/text-width";
@@ -108,6 +118,10 @@ export function createApp(env: AppEnv) {
   // The file in the URL hash and the scroll position of the window at its last scroll event (D44).
   let scrolledFile: string | null = null;
   let scrolledTop = 0;
+  // The file of the last key navigation: e and Shift+E move the file tree only to another file (R44, D56).
+  let navFile: string | null = null;
+  // The task after a j or k that reads the new file in the URL hash (R44, D56).
+  let treeTimer: ReturnType<typeof setTimeout> | undefined;
   // The card whose "View entire file" opened Bitbucket's modal in Rich diff mode, and the rich view in that modal (R29).
   let entireModal: { controller: CardController; box: HTMLElement | null; view: HTMLElement | null; tools: ViewTools | null } | null = null;
 
@@ -344,6 +358,7 @@ export function createApp(env: AppEnv) {
       current = pr;
       failedAt = null;
       shownFile = null;
+      navFile = null;
     }
     followFileSwitch();
     if (failedAt !== null && now() - failedAt < CONTEXT_RETRY_MS) return;
@@ -383,7 +398,12 @@ export function createApp(env: AppEnv) {
   function step(direction: Direction, from?: HTMLElement): void {
     if (pendingSwitch?.direction === direction) return;
     pendingSwitch?.end();
-    if (!goToChange(env.doc, direction, from) && !openModal(env.doc)) switchFile(direction, from);
+    const target = goToChange(env.doc, direction, from);
+    if (target) {
+      // With all files on the page, e can go on to a change in another file without j (R44).
+      const file = cardFile(target);
+      if (file !== null && file !== navFile) followInTree(file, direction);
+    } else if (!openModal(env.doc)) switchFile(direction, from);
   }
 
   /** The buttons ↑ and ↓ of the filter bar (spec R45, D57). They do what the keys do. */
@@ -405,6 +425,33 @@ export function createApp(env: AppEnv) {
     }
     if (changeNav.classList.contains(CHANGE_NAV_BETWEEN_CLASS) !== place.between) changeNav.classList.toggle(CHANGE_NAV_BETWEEN_CLASS, place.between);
     if (changeNav.parentElement !== place.parent || changeNav.nextElementSibling !== place.before) place.before.before(changeNav);
+  }
+
+  /**
+   * Bitbucket's j or k, from the keyboard, relayed (R37), or sent by R33.
+   * Bitbucket names the new file in the URL hash with history.pushState in the
+   * same task, without a hashchange event, so the next task reads it. When the
+   * hash names another file, the file tree follows it (spec R44, D56).
+   */
+  function onKeyPress(event: KeyboardEvent): void {
+    const direction = fileSwitchKey(event);
+    if (direction === null || !parsePrPath(env.location.pathname)) return;
+    const before = hashFile(env.doc);
+    clearTimeout(treeTimer);
+    treeTimer = setTimeout(() => {
+      treeTimer = undefined;
+      const file = hashFile(env.doc);
+      if (!stopped && file !== null && file !== before) followInTree(file, direction);
+    }, 0);
+  }
+
+  /**
+   * Scrolls the file tree to the entry of the file that a key went to, with the
+   * next files in the direction of the key, unless a modal is open (spec R44, D56).
+   */
+  function followInTree(file: string, direction: Direction): void {
+    navFile = file;
+    if (!openModal(env.doc)) showInTree(env.doc, file, direction);
   }
 
   /**
@@ -603,6 +650,8 @@ export function createApp(env: AppEnv) {
     win?.addEventListener("popstate", schedule);
     // Capture phase: the keys reach the extension before Bitbucket's own shortcuts.
     win?.addEventListener("keydown", onKeyDown, true);
+    // Capture phase: also the keypress that R33 and R37 send to the focused element (R44).
+    win?.addEventListener("keypress", onKeyPress, true);
     // Capture phase: the extension sees the click also when Bitbucket stops it.
     win?.addEventListener("click", onClick, true);
     // Before the listener of the sticky header, which the first tick adds: the header sees the scroll position after the jump of D44.
@@ -624,6 +673,9 @@ export function createApp(env: AppEnv) {
     clearTimeout(timer);
     timer = undefined;
     env.doc.defaultView?.removeEventListener("keydown", onKeyDown, true);
+    env.doc.defaultView?.removeEventListener("keypress", onKeyPress, true);
+    clearTimeout(treeTimer);
+    treeTimer = undefined;
     env.doc.defaultView?.removeEventListener("click", onClick, true);
     env.doc.removeEventListener("scroll", onScroll, { capture: true });
     (env.doc.defaultView?.navigation as Navigation | undefined)?.removeEventListener("navigate", onNavigate);

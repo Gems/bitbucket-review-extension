@@ -1,5 +1,5 @@
-// Change counts, navigation between changes, and its keys (spec R22–R24, R32).
-import { nativeChangeRuns, openModal } from "../bitbucket/dom";
+// Change counts, navigation between changes, its keys, and the file tree that follows them (spec R22–R24, R32, R44).
+import { nativeChangeRuns, openModal, treeEntries, treeEntryFile, treeScroller } from "../bitbucket/dom";
 
 export type ChangeKind = "modified" | "added" | "removed";
 export const CHANGE_KINDS: ChangeKind[] = ["modified", "added", "removed"];
@@ -183,6 +183,56 @@ function isNonAscii(key: string): boolean {
 export function relayedShortcut(event: KeyboardEvent): string | null {
   if (!isShortcutKey(event) || !isNonAscii(event.key)) return null;
   return usCharacter(event);
+}
+
+/**
+ * The direction of Bitbucket's shortcut j (next file) or k (previous file) in
+ * a keypress event: from the keyboard, relayed (R37), or sent by R33. Null for
+ * other keys (spec R44, D56).
+ */
+export function fileSwitchKey(event: KeyboardEvent): Direction | null {
+  if (!isShortcutKey(event)) return null;
+  return event.key === "j" ? 1 : event.key === "k" ? -1 : null;
+}
+
+/** The number of next files that the file tree shows in the direction of a key (spec R44, D56). */
+export const TREE_AHEAD = 3;
+
+/**
+ * Scrolls Bitbucket's file tree by the smallest distance that shows the entry
+ * of the file and the entries of the next TREE_AHEAD files in the direction
+ * of the key, fewer at the end of the list. Only the tree's own scroll
+ * container scrolls: the page and the focus stay (spec R44, D56). The visible
+ * part of the tree is the client box of the container, with its bottom clipped
+ * to the window. The top is not clipped: right after the key, Bitbucket's
+ * sticky tree can be above the window for a moment, before it sticks. When the
+ * range is taller than the visible part, the entry keeps its edge that is
+ * opposite to the direction at the same edge of that part. Returns true when
+ * the tree moved.
+ */
+export function showInTree(doc: Document, path: string, direction: Direction): boolean {
+  const win = doc.defaultView;
+  const entries = treeEntries(doc);
+  const index = entries.findIndex((e) => treeEntryFile(e) === path);
+  const entry = entries[index];
+  const scroller = entry ? treeScroller(entry) : null;
+  if (!win || !entry || !scroller || entry.getClientRects().length === 0) return false;
+  const box = scroller.getBoundingClientRect();
+  const viewTop = box.top + scroller.clientTop;
+  const viewBottom = Math.min(box.top + scroller.clientTop + scroller.clientHeight, win.innerHeight);
+  if (viewBottom <= viewTop) return false;
+  const ahead = entries[Math.min(Math.max(index + direction * TREE_AHEAD, 0), entries.length - 1)];
+  const own = entry.getBoundingClientRect();
+  const next = ahead && ahead.getClientRects().length > 0 ? ahead.getBoundingClientRect() : own;
+  const top = Math.min(own.top, next.top);
+  const bottom = Math.max(own.bottom, next.bottom);
+  let delta = 0;
+  if (bottom - top > viewBottom - viewTop) delta = direction > 0 ? own.top - viewTop : own.bottom - viewBottom;
+  else if (top < viewTop) delta = top - viewTop;
+  else if (bottom > viewBottom) delta = bottom - viewBottom;
+  if (Math.abs(delta) < 1) return false;
+  scroller.scrollTop += delta;
+  return true;
 }
 
 /**

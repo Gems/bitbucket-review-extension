@@ -100,6 +100,22 @@
 // in --ds-border (from ::after), 4 px apart; the extension's buttons ↑ and ↓
 // go between the file buttons, or before the settings button.
 //
+// File tree, checked on 2026-12-03 (PR #44 of atlassian/aws-s3-deploy, signed
+// out; spec R44, D56):
+//
+//   section[aria-expanded]                    sticky
+//     div[role="region"]
+//       div#file-tree
+//         div                                 scroll container (overflow-y: auto)
+//           div, div                          Filter files and Search changes; "Lines updated" (not sticky)
+//           ul[role="list"]
+//             li > a[href="#chg-<path>"]      a file; the path is not encoded
+//             li > button[aria-expanded] + ul a folder; a collapsed folder has no list in the DOM
+//
+// The List view and both modes of "Load files" have the same entries. The
+// current file shows only as a background through a generated class, so the
+// extension does not read it. Bitbucket never scrolls the tree itself.
+//
 // Keyboard shortcut dialog (Help > Keyboard shortcuts, or ?), checked on 2026-11-25:
 //
 //   section[data-testid="modal-dialog"]
@@ -156,6 +172,10 @@ export const SELECTORS = {
   rowLink: "a[href]",
   rowDescription: "small[title]",
   rowTime: "small > span[title]",
+  /** Bitbucket's file tree (spec R44, D56). */
+  tree: "#file-tree",
+  /** The entries of the files in the file tree; folders are buttons. */
+  treeEntry: '#file-tree a[href^="#chg-"]',
 } as const;
 
 export type BuildCardParts = {
@@ -372,6 +392,47 @@ export function hashFile(doc: Document, hash = doc.location.hash): string | null
   } catch {
     return path;
   }
+}
+
+/**
+ * The entries of the files in Bitbucket's file tree, in document order. A file
+ * in a collapsed folder or outside the filter has none (spec R44, D56).
+ */
+export function treeEntries(doc: Document): HTMLElement[] {
+  return Array.from(doc.querySelectorAll<HTMLElement>(SELECTORS.treeEntry));
+}
+
+/** The file of a tree entry, decoded as hashFile decodes the URL hash (spec D56). */
+export function treeEntryFile(entry: Element): string | null {
+  return hashFile(entry.ownerDocument, entry.getAttribute("href") ?? "");
+}
+
+/** The entry of a file in Bitbucket's file tree, or null when the tree does not show it (spec R44, D56). */
+export function treeEntry(doc: Document, path: string): HTMLElement | null {
+  return treeEntries(doc).find((entry) => treeEntryFile(entry) === path) ?? null;
+}
+
+/** The scroll container of a tree entry: its nearest ancestor inside the tree that scrolls (spec D56). */
+export function treeScroller(entry: Element): HTMLElement | null {
+  const tree = entry.closest(SELECTORS.tree);
+  const win = entry.ownerDocument.defaultView;
+  if (!tree || !win) return null;
+  for (let e = entry.parentElement; e && tree.contains(e); e = e.parentElement) {
+    const overflow = win.getComputedStyle(e).overflowY;
+    if (overflow === "auto" || overflow === "scroll") return e;
+  }
+  return null;
+}
+
+/**
+ * The file of the card that contains `el`, from the anchor "chg-<path>" next
+ * to the card; null outside a card, for example in a modal (spec R44, D56).
+ * A rich view is in its card too.
+ */
+export function cardFile(el: Element): string | null {
+  const wrapper = el.closest(SELECTORS.card)?.parentElement?.parentElement;
+  const anchor = wrapper?.querySelector(`:scope > ${SELECTORS.anchor}`);
+  return anchor ? hashFile(el.ownerDocument, `#${anchor.id}`) : null;
 }
 
 /**

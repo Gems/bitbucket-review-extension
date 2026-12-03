@@ -1,9 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { diffMarkdown } from "../src/markdown/blocks";
-import { nativeChangeRuns } from "../src/bitbucket/dom";
-import { CURRENT_CLASS, CURRENT_ROW_ATTR, goToChange, navigationKey, pickIndex, relayedShortcut } from "../src/ui/navigate";
+import { nativeChangeRuns, treeEntry, treeScroller } from "../src/bitbucket/dom";
+import {
+  CURRENT_CLASS,
+  CURRENT_ROW_ATTR,
+  goToChange,
+  fileSwitchKey,
+  navigationKey,
+  pickIndex,
+  relayedShortcut,
+  showInTree,
+  TREE_AHEAD,
+} from "../src/ui/navigate";
 import { buildView, createViewTools } from "../src/ui/views";
-import { FILE, texts } from "./helpers";
+import { addFileTree, FILE, texts, type FileTree } from "./helpers";
 
 describe("pickIndex", () => {
   const tops = [100, 300, 500];
@@ -288,5 +298,161 @@ describe("change counts and navigation", () => {
     expect(buttons.map((b) => b.disabled)).toEqual([true, true]);
     expect(buttons.map((b) => b.getAttribute("title"))).toEqual(["Next change (e)", "Previous change (Shift + e)"]);
     expect(Array.from(toolsOf(view).querySelectorAll<HTMLButtonElement>(".brx-nav-button"), (b) => b.disabled)).toEqual([false, false]);
+  });
+});
+
+describe("file tree that follows the keys (R44, D56)", () => {
+  const PATHS = Array.from({ length: 20 }, (_, i) => `src/file-${String(i).padStart(2, "0")}.ts`);
+  const top = (tree: FileTree, i: number) => tree.entry(PATHS[i] as string).getBoundingClientRect().top;
+  const bottom = (tree: FileTree, i: number) => tree.entry(PATHS[i] as string).getBoundingClientRect().bottom;
+
+  afterEach(() => document.body.replaceChildren());
+
+  describe("keys", () => {
+    const key = (init: KeyboardEventInit, target?: Element) => {
+      const event = new KeyboardEvent("keypress", { bubbles: true, ...init });
+      if (target) Object.defineProperty(event, "target", { value: target });
+      return fileSwitchKey(event);
+    };
+
+    it("takes Bitbucket's j forward and k back (R44)", () => {
+      expect(key({ key: "j" })).toBe(1);
+      expect(key({ key: "k" })).toBe(-1);
+    });
+
+    it("ignores other keys, modifiers, and text fields (R44)", () => {
+      expect(key({ key: "J", shiftKey: true })).toBeNull();
+      expect(key({ key: "e" })).toBeNull();
+      expect(key({ key: "j", ctrlKey: true })).toBeNull();
+      expect(key({ key: "k", metaKey: true })).toBeNull();
+      expect(key({ key: "j", altKey: true })).toBeNull();
+      expect(key({ key: "j" }, document.createElement("input"))).toBeNull();
+    });
+  });
+
+  describe("tree lookup (D56)", () => {
+    it("finds the entry of a path, also when the link is encoded", () => {
+      const tree = addFileTree(["docs/guide.md", "docs/my%20file.md"]);
+      expect(treeEntry(document, "docs/guide.md")).toBe(tree.entry("docs/guide.md"));
+      expect(treeEntry(document, "docs/my file.md")).toBe(tree.entry("docs/my%20file.md"));
+    });
+
+    it("finds no entry for a file in a collapsed folder or without a tree", () => {
+      expect(treeEntry(document, "docs/guide.md")).toBeNull();
+      addFileTree(["docs/guide.md"]);
+      // A collapsed folder has no list of its files in the DOM.
+      expect(treeEntry(document, "docs/hidden/readme.md")).toBeNull();
+    });
+
+    it("takes the nearest ancestor that scrolls as the scroll container", () => {
+      const tree = addFileTree(["docs/guide.md"]);
+      expect(treeScroller(tree.entry("docs/guide.md"))).toBe(tree.scroller);
+      tree.scroller.style.overflowY = "visible";
+      expect(treeScroller(tree.entry("docs/guide.md"))).toBeNull();
+    });
+  });
+
+  describe("scroll (R44, D56)", () => {
+    // The visible part is y 100–300; entry i is at 148 + 24 i before a scroll.
+
+    it("forward, scrolls down by the smallest distance that shows the entry and the next three files", () => {
+      const tree = addFileTree(PATHS);
+      expect(TREE_AHEAD).toBe(3);
+      expect(showInTree(document, PATHS[5] as string, 1)).toBe(true);
+      expect(bottom(tree, 8)).toBe(300);
+      expect(top(tree, 5)).toBeGreaterThanOrEqual(100);
+    });
+
+    it("back, scrolls up by the smallest distance that shows the entry and the three files before it", () => {
+      const tree = addFileTree(PATHS);
+      tree.scroller.scrollTop = 300;
+      expect(showInTree(document, PATHS[10] as string, -1)).toBe(true);
+      expect(top(tree, 7)).toBe(100);
+      expect(bottom(tree, 10)).toBeLessThanOrEqual(300);
+    });
+
+    it("shows fewer files at the end and at the start of the list", () => {
+      const tree = addFileTree(PATHS);
+      expect(showInTree(document, PATHS[18] as string, 1)).toBe(true);
+      expect(bottom(tree, 19)).toBe(300);
+      expect(showInTree(document, PATHS[1] as string, -1)).toBe(true);
+      expect(top(tree, 0)).toBe(100);
+    });
+
+    it("counts files, not folder rows, and shows the folder rows between them", () => {
+      const tree = addFileTree(PATHS);
+      // A folder row of 24 px before entry 7 moves the entries 7–19 down.
+      for (const i of [7, 8, 9, 10]) {
+        const entry = tree.entry(PATHS[i] as string);
+        const box = entry.getBoundingClientRect.bind(entry);
+        entry.getBoundingClientRect = () => {
+          const r = box();
+          return new DOMRect(r.x, r.y + 24, r.width, r.height);
+        };
+      }
+      expect(showInTree(document, PATHS[5] as string, 1)).toBe(true);
+      expect(bottom(tree, 8)).toBe(300);
+    });
+
+    it("does not move when the entry and the next files are in view, or for a missing entry or a hidden tree", () => {
+      const tree = addFileTree(PATHS);
+      expect(showInTree(document, PATHS[1] as string, 1)).toBe(false);
+      expect(showInTree(document, PATHS[4] as string, -1)).toBe(false);
+      expect(showInTree(document, "src/missing.ts", 1)).toBe(false);
+      tree.entry(PATHS[10] as string).getClientRects = () => [] as unknown as DOMRectList;
+      expect(showInTree(document, PATHS[10] as string, 1)).toBe(false);
+      expect(tree.scroller.scrollTop).toBe(0);
+    });
+
+    it("keeps the entry at the edge opposite to the direction when the view is too short for all files", () => {
+      const tree = addFileTree(PATHS, { top: 100, height: 60 });
+      expect(showInTree(document, PATHS[10] as string, 1)).toBe(true);
+      expect(top(tree, 10)).toBe(100);
+      expect(showInTree(document, PATHS[3] as string, -1)).toBe(true);
+      expect(bottom(tree, 3)).toBe(160);
+    });
+
+    it("forward, puts an entry above the view at the top edge", () => {
+      const tree = addFileTree(PATHS);
+      tree.scroller.scrollTop = 400;
+      expect(showInTree(document, PATHS[5] as string, 1)).toBe(true);
+      expect(top(tree, 5)).toBe(100);
+    });
+
+    it("clips the visible part to the window", () => {
+      // The container reaches from y = 600 below the bottom of the window (768 px in jsdom).
+      const tree = addFileTree(PATHS, { top: 600, height: 400 });
+      expect(window.innerHeight).toBe(768);
+      expect(showInTree(document, PATHS[2] as string, 1)).toBe(true);
+      expect(bottom(tree, 5)).toBe(768);
+    });
+
+    it("does not clip the top to the window, where Bitbucket's sticky tree is above it for a moment after j", () => {
+      // Live on 2026-12-03: the container is at y = -122 in the task after j, and sticks at y = 229 later.
+      const tree = addFileTree(PATHS, { top: -122, height: 150 });
+      expect(showInTree(document, PATHS[11] as string, 1)).toBe(true);
+      expect(bottom(tree, 14)).toBe(28);
+      expect(top(tree, 11)).toBeGreaterThanOrEqual(-122);
+    });
+
+    it("scrolls only the tree container and leaves the page and the focus", () => {
+      const tree = addFileTree(PATHS);
+      const button = document.createElement("button");
+      document.body.append(button);
+      button.focus();
+      const scrollIntoView = vi.fn();
+      Element.prototype.scrollIntoView = scrollIntoView;
+      const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
+      try {
+        expect(showInTree(document, PATHS[15] as string, 1)).toBe(true);
+        expect(tree.scroller.scrollTop).toBeGreaterThan(0);
+        expect(scrollIntoView).not.toHaveBeenCalled();
+        expect(scrollTo).not.toHaveBeenCalled();
+        expect(document.activeElement).toBe(button);
+      } finally {
+        scrollTo.mockRestore();
+        delete (Element.prototype as Partial<Element>).scrollIntoView;
+      }
+    });
   });
 });

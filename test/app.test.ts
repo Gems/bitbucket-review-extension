@@ -2,9 +2,11 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp, CONTEXT_RETRY_MS, FILE_SWITCH_START_MS, TICK_DELAY_MS } from "../src/app";
-import { addShortcutHelp, changeNavPlace, findCard, isSideBySide } from "../src/bitbucket/dom";
+import { addShortcutHelp, cardFile, changeNavPlace, findCard, isSideBySide } from "../src/bitbucket/dom";
+import type { Mode } from "../src/ui/switch";
 import { SHORTCUT_HELP } from "../src/ui/navigate";
 import { DIFFSTAT_URL, fakeFetcher, json, MERGE_BASE_URL, PR_URL, prBody, text } from "./fakes";
+import { addFileTree, type FileTree } from "./helpers";
 import PAGE from "./fixtures/bitbucket-pr.html?raw";
 // Vitest turns CSS imports into empty modules, so the styles are read from the file.
 const STYLES = readFileSync(join(process.cwd(), "src/ui/styles.css"), "utf8");
@@ -95,6 +97,15 @@ describe("dom", () => {
       grid().remove();
       expect(isSideBySide(body())).toBe(false);
     });
+  });
+
+  it("gives the file of the card around an element, also of a rich view, and none outside a card (R44, D56)", () => {
+    expect(cardFile(document.querySelector('[data-qa="code-line"]') as Element)).toBe("docs/guide.md");
+    const view = document.createElement("div");
+    findCard("src/app.ts", document)?.body.after(view);
+    expect(cardFile(view)).toBe("src/app.ts");
+    expect(cardFile(document.querySelector('[data-testid="pr-diff-placeholder-wrapper"]') as Element)).toBeNull();
+    expect(cardFile(document.body)).toBeNull();
   });
 
   it("returns null without a warning while the card is a placeholder", () => {
@@ -654,6 +665,196 @@ describe("app", () => {
         modal.remove();
         app.stop();
       }
+    });
+  });
+
+  describe("file tree that follows the keys (R44, D56)", () => {
+    // src/app.ts is entry 12: below the visible part of the tree (y 100–300) until the tree scrolls.
+    const PATHS = ["docs/guide.md", ...Array.from({ length: 10 }, (_, i) => `docs/more-${i}.md`), "docs/later.md", "src/app.ts"];
+    let tree: FileTree;
+    // The file that Bitbucket's j or k goes to; null at the last or the first file.
+    let bitbucketTarget: string | null;
+    /** Bitbucket's own j and k: they name the file in the URL hash with pushState, in the same task (D56). */
+    const bitbucket = (event: KeyboardEvent) => {
+      if ((event.key === "j" || event.key === "k") && bitbucketTarget) history.pushState(null, "", `#chg-${bitbucketTarget}`);
+    };
+    const keypress = (key: string) => document.body.dispatchEvent(new KeyboardEvent("keypress", { key, bubbles: true, cancelable: true }));
+    const keydown = (init: KeyboardEventInit) => document.body.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }));
+    /** Waits longer than the task after the key that reads the hash. */
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+    const shownInTree = (path: string) => {
+      const { top, bottom } = tree.entry(path).getBoundingClientRect();
+      return top >= 100 && bottom <= 300;
+    };
+
+    async function startApp(initialMode: Mode = "diff") {
+      const { api } = fakeFetcher(routes());
+      const app = createApp({ doc: document, location: PR_PAGE, api, initialMode });
+      app.start();
+      await vi.waitFor(() => expect(document.querySelector(".brx-switch")).not.toBeNull());
+      if (initialMode === "rich") await vi.waitFor(() => expect(document.querySelector(".brx-doc")).not.toBeNull());
+      return app;
+    }
+
+    /** Gives the diff of a file rows with layout boxes from y = `top`: "-" removed, "+" added, " " unchanged. */
+    function showRows(path: string, lines: string, top: number) {
+      const grid = document.getElementById(`chg-${path}`)?.parentElement?.querySelector('[data-qa="bk-file__content"] > [role="grid"]') as HTMLElement;
+      grid.innerHTML = `<div role="rowgroup">${Array.from(lines, (ch, i) => {
+        const type = ch === "-" ? "type-del" : ch === "+" ? "type-add" : "type-normal";
+        return `<div role="row" data-key="code-line" tabindex="-1"><div data-qa="code-line-permalink" id="L${path}F${i + 1}"></div><div data-qa="code-line" class="line-wrapper ${type}">${ch}${i}</div></div>`;
+      }).join("")}</div>`;
+      grid.querySelectorAll<HTMLElement>('[role="row"]').forEach((row, i) => {
+        row.getClientRects = () => [new DOMRect(0, top + i * 20, 10, 20)] as unknown as DOMRectList;
+        row.getBoundingClientRect = () => new DOMRect(0, top + i * 20, 10, 20);
+      });
+    }
+
+    beforeEach(() => {
+      tree = addFileTree(PATHS);
+      bitbucketTarget = "src/app.ts";
+      document.addEventListener("keypress", bitbucket);
+      Element.prototype.scrollIntoView = vi.fn();
+    });
+
+    afterEach(() => {
+      document.removeEventListener("keypress", bitbucket);
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+      history.replaceState(null, "", window.location.pathname);
+    });
+
+    it.each<Mode>(["diff", "rich"])("j moves the tree to the new file and the next three in %s mode and changes no element of it (R44, I1)", async (mode) => {
+      const app = await startApp(mode);
+      const html = tree.section.outerHTML;
+      bitbucketTarget = "docs/more-5.md";
+      try {
+        expect(shownInTree("docs/more-5.md")).toBe(false);
+        keypress("j");
+        await vi.waitFor(() => expect(shownInTree("docs/more-5.md")).toBe(true));
+        // The smallest move that also shows the next three files: the third ends at the bottom of the visible part.
+        expect(tree.entry("docs/more-8.md").getBoundingClientRect().bottom).toBe(300);
+        expect(tree.section.outerHTML).toBe(html);
+      } finally {
+        app.stop();
+      }
+    });
+
+    it("k moves the tree up to the previous file and the three files before it (R44)", async () => {
+      const app = await startApp();
+      history.pushState(null, "", "#chg-docs/more-6.md");
+      tree.scroller.scrollTop = 300;
+      bitbucketTarget = "docs/more-5.md";
+      try {
+        keypress("k");
+        await vi.waitFor(() => expect(shownInTree("docs/more-5.md")).toBe(true));
+        expect(tree.entry("docs/more-2.md").getBoundingClientRect().top).toBe(100);
+      } finally {
+        app.stop();
+      }
+    });
+
+    it("does not move the tree when j leaves the hash unchanged (R44)", async () => {
+      const app = await startApp();
+      bitbucketTarget = null;
+      try {
+        keypress("j");
+        await settle();
+        expect(tree.scroller.scrollTop).toBe(0);
+      } finally {
+        app.stop();
+      }
+    });
+
+    it("moves the tree after j of a non-Latin layout (R37, R44)", async () => {
+      const app = await startApp();
+      try {
+        keydown({ key: "о", code: "KeyJ" });
+        await vi.waitFor(() => expect(shownInTree("src/app.ts")).toBe(true));
+      } finally {
+        app.stop();
+      }
+    });
+
+    it("moves the tree when e goes on to the next file with j (R33, R44)", async () => {
+      const app = await startApp();
+      try {
+        // jsdom has no layout, so no change has a box: e sends j at once.
+        keydown({ key: "e", code: "KeyE" });
+        await vi.waitFor(() => expect(shownInTree("src/app.ts")).toBe(true));
+      } finally {
+        app.stop();
+      }
+    });
+
+    it("moves the tree when the button ↓ of the filter bar goes on to the next file with j (R44, R45)", async () => {
+      const app = await startApp();
+      bitbucketTarget = "docs/more-5.md";
+      try {
+        document.querySelector<HTMLButtonElement>('.brx-change-nav [data-direction="1"]')?.click();
+        await vi.waitFor(() => expect(shownInTree("docs/more-5.md")).toBe(true));
+        expect(tree.entry("docs/more-8.md").getBoundingClientRect().bottom).toBe(300);
+      } finally {
+        app.stop();
+      }
+    });
+
+    it("moves the tree when e goes to a change in another file, and not in the same file after a hand scroll (R44)", async () => {
+      const app = await startApp();
+      showRows("docs/guide.md", " - - ", 100);
+      showRows("src/app.ts", " + ", 400);
+      try {
+        keydown({ key: "e", code: "KeyE" });
+        expect(document.activeElement?.textContent).toBe("-1");
+        // The entry of docs/guide.md is in view.
+        expect(tree.scroller.scrollTop).toBe(0);
+        // The user scrolls the tree by hand: docs/guide.md and src/app.ts are out of view.
+        tree.scroller.scrollTop = 400;
+        keydown({ key: "e", code: "KeyE" });
+        expect(document.activeElement?.textContent).toBe("-3");
+        expect(tree.scroller.scrollTop).toBe(400);
+        keydown({ key: "e", code: "KeyE" });
+        expect(document.activeElement?.textContent).toBe("+1");
+        expect(tree.entry("src/app.ts").getBoundingClientRect().top).toBe(100);
+      } finally {
+        app.stop();
+      }
+    });
+
+    it("moves the tree with one file at a time, where Bitbucket reuses the card (R25, R44)", async () => {
+      // Only the card of docs/guide.md: Bitbucket changes the anchor id for the next file.
+      document.querySelectorAll(".file-wrapper").forEach((wrapper, i) => {
+        if (i > 0) wrapper.remove();
+      });
+      const app = await startApp();
+      const reuse = (event: KeyboardEvent) => {
+        if (event.key === "j") (document.getElementById("chg-docs/guide.md") as HTMLElement).id = "chg-src/app.ts";
+      };
+      document.addEventListener("keypress", reuse);
+      try {
+        keypress("j");
+        await vi.waitFor(() => expect(shownInTree("src/app.ts")).toBe(true));
+      } finally {
+        document.removeEventListener("keypress", reuse);
+        app.stop();
+      }
+    });
+
+    it("does not move the tree while a modal is open or after stop() (R44)", async () => {
+      const app = await startApp();
+      const modal = document.createElement("section");
+      modal.setAttribute("data-testid", "modal-dialog");
+      document.body.append(modal);
+      try {
+        keypress("j");
+        await settle();
+        expect(tree.scroller.scrollTop).toBe(0);
+      } finally {
+        modal.remove();
+        app.stop();
+      }
+      history.replaceState(null, "", window.location.pathname);
+      keypress("j");
+      await settle();
+      expect(tree.scroller.scrollTop).toBe(0);
     });
   });
 

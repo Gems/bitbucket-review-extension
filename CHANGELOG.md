@@ -8,6 +8,7 @@
 - The buttons for the previous and the next change are in the filter bar, between Bitbucket's buttons for the previous and the next file. They work in **Diff** and in **Rich diff**, as the keys `Shift+E` and `e`, and go on to the next file after the last change.
 - **Rich diff** has the buttons **Narrower text** and **Wider text**. Headings, paragraphs, and list items fit in the selected width, and table cells keep to it where they can. Tables, code blocks, and images keep the full width.
 - With a text width in **Rich diff**, the text is in the middle of the view, with the same space at the left and the right. Wider code blocks, tables, and images grow equally to both sides.
+- When `j`, `k`, `e`, `Shift+E`, or a button for the previous or the next change goes to another file, the file tree scrolls so that the entry of that file and the next three files in the same direction are in view. The page and the keyboard focus stay.
 
 ## 2026-12-02
 
