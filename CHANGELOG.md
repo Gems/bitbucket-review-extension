@@ -3,6 +3,7 @@
 ## 2026-12-03
 
 - **Rich diff** has the buttons **Narrower text** and **Wider text**. Headings, paragraphs, and list items fit in the selected width, and table cells keep to it where they can. Tables, code blocks, and images keep the full width.
+- With a text width in **Rich diff**, the text is in the middle of the view, with the same space at the left and the right. Wider code blocks, tables, and images grow equally to both sides.
 
 ## 2026-12-02
 

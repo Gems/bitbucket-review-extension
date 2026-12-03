@@ -1075,6 +1075,100 @@ table:has(> colgroup > col[width]) > :is(thead, tbody, tfoot) > tr > :is(td, th)
   background: color-mix(in srgb, var(--brx-border) 45%, transparent);
 }
 
+/* Text in the middle (spec R42, D54). Only while a text width is set: at full
+   width, html has no such style, and the layout is the one of R41. The
+   document is an inline-size query container, so 100cqw is its width in each
+   descendant. The gutter is half of the room for text less the text width.
+   :has() does not nest, so a paragraph with an image is excluded with :not(). */
+html[style*="--brx-text-width"] .brx-doc {
+  container-type: inline-size;
+  --brx-gutter: max(0px, (100cqw - 23px - var(--brx-text-width)) / 2);
+  --brx-column: min(100%, var(--brx-text-width));
+}
+
+html[style*="--brx-text-width"] .brx-doc.brx-sbs {
+  --brx-gutter: max(0px, ((100cqw - 3px) / 2 - 21px - var(--brx-text-width)) / 2);
+}
+
+/* A text block: the gutter is extra padding of its block box or side, so the
+   box, its tint, and its bar keep the full width. */
+html[style*="--brx-text-width"] :is(.brx-doc > .brx-block, .brx-sbs .brx-sbs-row > .brx-sbs-side):has(> :is(p, h1, h2, h3, h4, h5, h6, ul, ol, blockquote, hr)):not(:has(> p :is(img, .brx-img-gate))) {
+  padding-inline: calc(10px + var(--brx-gutter));
+}
+
+/* A changed list item reaches over the gutter, so its bar stays on the bar
+   line; so does the overlay of the current item. Side by side, the row has the bar. */
+html[style*="--brx-text-width"] .brx-doc:not(.brx-sbs) :is(.brx-li-added, .brx-li-removed, .brx-li-modified) {
+  margin-right: calc(-13px - var(--brx-gutter));
+  padding-right: calc(10px + var(--brx-gutter));
+}
+
+html[style*="--brx-text-width"] .brx-content .brx-doc > .brx-block > .brx-list > li.brx-current::before {
+  left: calc(-50px - var(--brx-gutter));
+  width: calc(50px + var(--brx-gutter));
+}
+
+/* A code block, a table, or a paragraph with an image is at least as wide as
+   the column, centered, and grows equally to both sides up to the room. A
+   table as a block box keeps its rows in an anonymous table at its left edge. */
+html[style*="--brx-text-width"] :is(.brx-doc > .brx-block, .brx-sbs .brx-sbs-row > .brx-sbs-side) > :is(pre, table:not([width]), p:has(img, .brx-img-gate)) {
+  box-sizing: border-box;
+  width: max-content;
+  min-width: var(--brx-column);
+  max-width: 100%;
+  margin-inline: auto;
+}
+
+html[style*="--brx-text-width"] :is(.brx-doc > .brx-block, .brx-sbs .brx-sbs-row > .brx-sbs-side) > table:not([width]) {
+  display: block;
+  overflow-x: auto;
+}
+
+html[style*="--brx-text-width"] :is(.brx-doc > .brx-block, .brx-sbs .brx-sbs-row > .brx-sbs-side) > table[width] {
+  margin-inline: auto;
+}
+
+/* A table pair keeps its grid; the outer borders move to the cells, so the
+   box can be wider than its columns. */
+html[style*="--brx-text-width"] .brx-sbs .brx-sbs-pair table {
+  justify-self: center;
+  justify-content: start;
+  width: max-content;
+  min-width: var(--brx-column);
+  border-top-width: 0;
+  border-left-width: 0;
+}
+
+html[style*="--brx-text-width"] .brx-sbs .brx-sbs-pair tr > :first-child {
+  border-left-width: 1px;
+}
+
+html[style*="--brx-text-width"] .brx-sbs .brx-sbs-pair table > :is(thead, tbody, tfoot):not(:is(thead, tbody, tfoot) ~ *) > tr:first-child > * {
+  border-top-width: 1px;
+}
+
+/* In a list item or a quote, a code block, a table, or an image starts at its
+   indent and can grow to the right over the gutter. */
+html[style*="--brx-text-width"] .brx-doc :is(li, blockquote) > pre {
+  box-sizing: border-box;
+  width: max-content;
+  min-width: 100%;
+  max-width: calc(100% + var(--brx-gutter));
+}
+
+html[style*="--brx-text-width"] .brx-doc :is(li, blockquote) > :is(table, p:has(img, .brx-img-gate)) {
+  margin-right: calc(-1 * var(--brx-gutter));
+}
+
+/* The notes of a block without the gutter, and of a side-by-side row, start at the column. */
+html[style*="--brx-text-width"] .brx-doc > .brx-block:has(> :is(pre, table, p :is(img, .brx-img-gate))) > .brx-notes {
+  margin-inline: var(--brx-gutter);
+}
+
+html[style*="--brx-text-width"] .brx-sbs :is(.brx-sbs-row, .brx-sbs-list) > .brx-notes {
+  padding-left: calc(10px + var(--brx-gutter));
+}
+
 /* Build block on the PR Overview tab (build-status-refresh spec B1, BD1). It
    takes the place of Bitbucket's build card, which the attribute hides. The
    block is a copy of that card with Bitbucket's own classes; the rules below

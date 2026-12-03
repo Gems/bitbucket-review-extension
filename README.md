@@ -10,7 +10,7 @@ A browser extension for Chrome, Firefox, and Safari. On Bitbucket Cloud pull-req
 
 In **Rich diff**, the top row shows the number of changed, added, and removed blocks. The buttons **↓** and **↑**, or the keys `e` and `Shift+E`, go to the next and the previous change. Bitbucket's keyboard shortcut dialog lists these keys.
 
-The buttons **Narrower text** and **Wider text** in the same row set the text width: about 70, 85, 100, 120, or 140 characters per line, or the full width. Headings, paragraphs, and list items fit in this width. Tables, code blocks, and images keep the full width. A table cell keeps to the width when its text can wrap. The width applies to all Markdown files and stays after a page reload.
+The buttons **Narrower text** and **Wider text** in the same row set the text width: about 70, 85, 100, 120, or 140 characters per line, or the full width. Headings, paragraphs, and list items fit in this width. Tables, code blocks, and images keep the full width. A table cell keeps to the width when its text can wrap. On a wide screen, the text is in the middle of the view, with the same space at the left and the right. A code block, a table, or an image that is wider than the text grows equally to both sides. The width applies to all Markdown files and stays after a page reload.
 
 On a non-Latin keyboard layout, Bitbucket's own single-key shortcuts, such as `j`, `k`, and `Shift+A`, work with the same physical keys as on the US layout.
 

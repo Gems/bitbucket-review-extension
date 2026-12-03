@@ -182,6 +182,111 @@ describe("text width styles (R41, D53)", () => {
   });
 });
 
+describe("text in the middle (R42, D54)", () => {
+  const SAMPLE = `# Title\n\nText.\n\n- item\n\n> quote\n\n---\n\n${FENCE}\ncode\n${FENCE}\n\n| a |\n|---|\n| b |\n\n![x](x.png)\n\n<table width="300"><tr><td>w</td></tr></table>\n`;
+
+  /** The selector of the one rule of styles.css whose declaration has the property and the text. */
+  function selectorOf(sheet: CSSStyleSheet, property: string, text: string, part = ""): string {
+    const rules = Array.from(sheet.cssRules).filter(
+      (r): r is CSSStyleRule => r instanceof CSSStyleRule && r.style.getPropertyValue(property).includes(text) && r.selectorText.includes(part),
+    );
+    expect(rules, `${property}: ${text}`).toHaveLength(1);
+    return (rules[0] as CSSStyleRule).selectorText;
+  }
+
+  function withStyles(run: (sheet: CSSStyleSheet, view: HTMLElement) => void, before = SAMPLE, after = before): void {
+    const style = document.createElement("style");
+    style.textContent = STYLES;
+    document.head.append(style);
+    const view = richView(before, after);
+    document.body.append(view);
+    try {
+      run(style.sheet as CSSStyleSheet, view);
+    } finally {
+      view.remove();
+      style.remove();
+    }
+  }
+
+  /** The first child of each block box, by tag name, that matches the selector. */
+  const matching = (view: HTMLElement, boxes: string, selector: string) =>
+    Array.from(view.querySelectorAll<HTMLElement>(boxes))
+      .filter((box) => box.matches(selector))
+      .map((box) => box.querySelector(":scope > :not(.brx-notes)")?.tagName ?? "");
+
+  it("R42: the block box of a text block gets the gutter; those of code, tables, and images do not", () => {
+    withStyles((sheet, view) => {
+      const gutter = selectorOf(sheet, "padding-inline", "--brx-gutter");
+      expect(matching(view, ".brx-doc > .brx-block", gutter)).toEqual([]);
+      applyTextWidth(document, 85);
+      expect(matching(view, ".brx-doc > .brx-block", gutter)).toEqual(["H1", "P", "UL", "BLOCKQUOTE", "HR"]);
+    });
+  });
+
+  it("R42: a code block, a table, and an image are at least as wide as the column and centered", () => {
+    withStyles((sheet, view) => {
+      applyTextWidth(document, 85);
+      const wide = selectorOf(sheet, "min-width", "--brx-column", ":is(pre");
+      const wideOf = (selector: string) => Array.from(view.querySelectorAll<HTMLElement>(selector)).filter((e) => e.matches(wide)).map((e) => e.tagName);
+      expect(wideOf(".brx-doc > .brx-block > *")).toEqual(["PRE", "TABLE", "P"]);
+      const block = selectorOf(sheet, "display", "block", "table:not([width])");
+      expect(Array.from(view.querySelectorAll("table"), (t) => t.matches(block))).toEqual([true, false]);
+      expect(getComputedStyle(view.querySelector("pre") as Element).marginLeft).toBe("auto");
+    });
+  });
+
+  it("R42: a changed list item reaches over the gutter in one column, and side by side the row keeps its padding", () => {
+    withStyles(
+      (sheet, view) => {
+        applyTextWidth(document, 85);
+        const item = selectorOf(sheet, "margin-right", "-13px - var");
+        expect((view.querySelector("li.brx-li-modified") as Element).matches(item)).toBe(true);
+        applyLayout(view, "split");
+        expect((view.querySelector(".brx-sbs-row.brx-li-modified") as Element).matches(item)).toBe(false);
+      },
+      "- one two three\n- four\n",
+      "- one two five\n- four\n",
+    );
+  });
+
+  it("R42: side by side, a table of a table pair keeps its grid", () => {
+    const t = (cell: string) => `| a | b |\n|---|---|\n| 1 | ${cell} |\n`;
+    withStyles(
+      (sheet, view) => {
+        applyLayout(view, "split");
+        applyTextWidth(document, 85);
+        const table = view.querySelector(".brx-sbs-pair table") as HTMLTableElement;
+        expect(getComputedStyle(table).display).toBe("grid");
+        expect(table.matches(selectorOf(sheet, "display", "block", "table:not([width])"))).toBe(false);
+        expect(getComputedStyle(table).justifySelf).toBe("center");
+      },
+      t("one two three"),
+      t("one two four"),
+    );
+  });
+
+  it("R42: side by side, each side of a text block gets the gutter of half the room", () => {
+    const markdown = `Text one.\n\n${FENCE}\ncode\n${FENCE}\n\n- item\n`;
+    const style = document.createElement("style");
+    style.textContent = STYLES;
+    document.head.append(style);
+    const view = richView(markdown, markdown.replace("one", "two"));
+    document.body.append(view);
+    try {
+      applyLayout(view, "split");
+      applyTextWidth(document, 85);
+      const sheet = style.sheet as CSSStyleSheet;
+      expect((view.querySelector(".brx-doc") as Element).matches(selectorOf(sheet, "--brx-gutter", "/ 2 - 21px"))).toBe(true);
+      const gutter = selectorOf(sheet, "padding-inline", "--brx-gutter");
+      const sides = Array.from(view.querySelectorAll<HTMLElement>(".brx-sbs-side"));
+      expect(sides.filter((s) => s.matches(gutter)).map((s) => s.firstElementChild?.tagName)).toEqual(["P", "P", "UL", "UL"]);
+    } finally {
+      view.remove();
+      style.remove();
+    }
+  });
+});
+
 describe("text width buttons (R41)", () => {
   it("R41: the top row has Narrower text and Wider text before Entire file", () => {
     const v = richView("a\n", "b\n");
